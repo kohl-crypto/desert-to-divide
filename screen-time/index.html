@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Screen Time — Earn It (mockup)</title>
+<style>
+:root{--ink:#3D3A4B;--mut:#7d7a8c;--peach:#F7B89A;--rose:#F2A7B8;--lav:#C3B1E1;--mint:#A8D8C9;--sky:#B8D8F0;--bg:#FBF8FD;--card:#fff;--line:#ece6f3;--bad:#d9627a;--good:#3f9f86;--warn:#d98a3d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:84px}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(135deg,var(--lav),var(--sky));padding:12px 0 10px;box-shadow:0 2px 10px #c3b1e155}
+header .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:18px;margin:0}
+h2{font-size:17px;margin:20px 0 8px}
+.seg{display:flex;background:#ffffffaa;border-radius:999px;padding:3px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:999px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.seg button.on{background:#fff;font-weight:700;box-shadow:0 1px 4px #0002}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 2px 8px #c3b1e122}
+.kid{display:flex;gap:12px;align-items:center}
+.av{font-size:34px;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--peach)}
+.big{font-size:34px;font-weight:800;line-height:1}
+.mut{color:var(--mut);font-size:13px}
+.bar{position:relative;height:14px;border-radius:99px;background:#f1ecf7;margin:12px 0 4px;overflow:visible}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.45}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:#eee}
+.chip.ok{background:#dff3ec;color:#2d7a65}.chip.low{background:#fde0e6;color:#b23a55}.chip.high{background:#fdebd3;color:#a8651a}
+.chip.pending{background:#fdebd3;color:#a8651a}.chip.approved{background:#dff3ec;color:#2d7a65}.chip.denied{background:#fde0e6;color:#b23a55}
+button.p,button.s,button.d{font:inherit;border:0;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:700}
+button.p{background:var(--ink);color:#fff}button.s{background:#efe9f7;color:var(--ink)}button.d{background:#fde0e6;color:#b23a55}
+button.sm{padding:6px 10px;font-size:13px}
+button.p.ok{background:var(--good)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+input[type=checkbox]{width:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.list>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list>div:first-child{border-top:0}
+.banner{border-radius:14px;padding:10px 12px;margin:12px 0;font-size:14px;font-weight:600}
+.banner.low{background:#fde0e6;color:#b23a55}.banner.high{background:#fdebd3;color:#a8651a}
+.tog{position:relative;width:46px;height:26px;flex:none}
+.tog input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:1}
+.tog span{position:absolute;inset:0;background:#d9d3e3;border-radius:99px;transition:.2s}
+.tog span:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:#fff;border-radius:50%;transition:.2s}
+.tog input:checked+span{background:var(--good)}.tog input:checked+span:after{left:23px}
+.days{display:flex;gap:5px;flex-wrap:wrap}
+.days label{margin:0;font-weight:500}
+.days input{display:none}
+.days span{display:block;padding:7px 10px;border-radius:99px;background:#efe9f7;font-size:13px;cursor:pointer}
+.days input:checked+span{background:var(--lav);font-weight:700}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:6px 0 max(6px,env(safe-area-inset-bottom));z-index:6}
+nav .in{max-width:560px;margin:0 auto;display:flex}
+nav button{flex:1;border:0;background:none;font:inherit;font-size:11px;color:var(--mut);padding:4px 0;cursor:pointer;position:relative}
+nav button .ic{display:block;font-size:20px}
+nav button.on{color:var(--ink);font-weight:800}
+nav .badge{position:absolute;top:0;left:55%;background:var(--bad);color:#fff;border-radius:99px;font-size:10px;padding:1px 6px}
+#toasts{position:fixed;top:64px;left:0;right:0;z-index:20;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{background:var(--ink);color:#fff;border-radius:14px;padding:10px 14px;max-width:90%;box-shadow:0 6px 20px #0004;font-size:14px;animation:in .25s}
+.toast b{display:block}
+@keyframes in{from{transform:translateY(-12px);opacity:0}}
+.mock{background:#fff8e6;border:1px dashed #e0b45a;border-radius:12px;padding:8px 10px;font-size:12px;color:#8a6516;margin:10px 0}
+.empty{text-align:center;color:var(--mut);padding:18px 0}
+.pill{font-size:11px;background:#efe9f7;border-radius:99px;padding:2px 8px;margin-left:6px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="row"><h1>⏱️ Earn It</h1><div class="seg" id="roleSeg"></div></div></div></header>
+<div class="wrap" id="app"></div>
+<nav><div class="in" id="nav"></div></nav>
+<div id="toasts"></div>
+
+<script>
+/* ===== Earn It: screen-time mockup. All data is mocked and stored in localStorage. ===== */
+const KEY='earnit-mock-v1';
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const uid=()=>Math.random().toString(36).slice(2,8);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const seed=()=>({
+  role:'parent',kid:'k1',tab:'home',
+  kids:[
+    {id:'k1',name:'Mia',emoji:'🦊',balance:45,low:30,high:180,device:'Android'},
+    {id:'k2',name:'Leo',emoji:'🐼',balance:210,low:30,high:180,device:'iPhone'},
+    {id:'k3',name:'Zoe',emoji:'🦄',balance:12,low:20,high:150,device:'Windows PC'}],
+  reqs:[
+    {id:'r1',kid:'k1',type:'earn',ex:30,min:30,note:'Soccer practice',status:'pending',ts:Date.now()-36e5},
+    {id:'r2',kid:'k2',type:'spend',ex:0,min:60,note:'Minecraft',status:'pending',ts:Date.now()-18e5},
+    {id:'r3',kid:'k1',type:'earn',ex:20,min:20,note:'Bike ride',status:'approved',ts:Date.now()-864e5}],
+  feed:[],
+  set:{push:true,types:{request:true,low:true,high:true,reminder:true},ratio:1},
+  sched:[
+    {id:'s1',label:'Weekday check-in',mode:'weekly',days:[1,2,3,4,5],time:'18:00',on:true,last:''},
+    {id:'s2',label:'Sunday review',mode:'weekly',days:[0],time:'10:00',on:true,last:''},
+    {id:'s3',label:'Quick peek',mode:'every',every:6,unit:'hours',on:false,lastTs:Date.now()}],
+  integ:{google:false,microsoft:false,apple:false,android:false}
+});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))||seed()}catch(e){S=seed()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const kid=id=>S.kids.find(k=>k.id===id);
+const pending=()=>S.reqs.filter(r=>r.status==='pending');
+const zone=k=>k.balance<k.low?'low':k.balance>k.high?'high':'ok';
+const fmt=m=>{const h=Math.floor(Math.abs(m)/60),r=Math.abs(m)%60;return (m<0?'-':'')+(h?h+'h ':'')+r+'m'};
+const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
+
+/* ---- Notifications: in-app toast + (if allowed) real browser notification. Real push = FCM/APNs. ---- */
+function notify(type,title,body){
+  S.feed.unshift({id:uid(),type,title,body,ts:Date.now()});S.feed=S.feed.slice(0,40);
+  if(!S.set.push||!S.set.types[type]){save();return}
+  const t=document.createElement('div');t.className='toast';t.innerHTML='<b>'+esc(title)+'</b>'+esc(body);
+  document.getElementById('toasts').appendChild(t);setTimeout(()=>t.remove(),4500);
+  if('Notification' in window&&Notification.permission==='granted'){try{new Notification(title,{body})}catch(e){}}
+  save();
+}
+function checkWarn(k){
+  const z=zone(k);
+  if(z==='low')notify('low',k.name+' is running low','Only '+fmt(k.balance)+' left (alert below '+fmt(k.low)+').');
+  if(z==='high')notify('high',k.name+' has a lot banked','Balance is '+fmt(k.balance)+' (alert above '+fmt(k.high)+').');
+}
+/* ---- Integrations: each would be an adapter. Mock sync just logs. ---- */
+const INTEG={
+  google:{name:'Google Family Link',ic:'🟢',note:'No public REST API exists for Family Link. A real build needs Google-approved partner access or an Android companion app using Digital Wellbeing / device-policy APIs.'},
+  microsoft:{name:'Microsoft Family Safety',ic:'🪟',note:'No public API for Family Safety limits. Realistic path: a Windows companion app, or MS Graph for sign-in only.'},
+  apple:{name:'Apple Screen Time',ic:'🍎',note:'Only reachable on-device via the FamilyControls / ManagedSettings frameworks (needs an Apple entitlement). Needs a native iOS app.'},
+  android:{name:'Android devices',ic:'🤖',note:'A native Android companion app can read usage stats and apply limits (needs device-admin or Family Link cooperation).'}
+};
+function syncOut(k){
+  Object.keys(S.integ).filter(i=>S.integ[i]).forEach(i=>
+    S.feed.unshift({id:uid(),type:'sync',title:'Synced to '+INTEG[i].name,body:k.name+' allowance set to '+fmt(k.balance)+' (mock)',ts:Date.now()}));
+}
+/* ---- Reminders on a custom schedule ---- */
+function nextRun(s){
+  if(s.mode==='every')return new Date((s.lastTs||Date.now())+s.every*(s.unit==='days'?864e5:36e5));
+  if(!s.days.length)return null;const [h,m]=s.time.split(':').map(Number);
+  for(let i=0;i<8;i++){const d=new Date();d.setDate(d.getDate()+i);d.setHours(h,m,0,0);if(d>new Date()&&s.days.includes(d.getDay()))return d}
+  return null;
+}
+function fire(s){const n=pending().length;notify('reminder','⏰ '+s.label,n?n+' request'+(n>1?'s':'')+' waiting for your approval.':'Nothing pending. Take a quick look at balances.')}
+function tick(){
+  const now=new Date(),hm=now.toTimeString().slice(0,5),key=now.toDateString()+hm;let ch=false;
+  S.sched.forEach(s=>{if(!s.on)return;
+    if(s.mode==='weekly'){if(s.days.includes(now.getDay())&&s.time===hm&&s.last!==key){s.last=key;fire(s);ch=true}}
+    else{const gap=s.every*(s.unit==='days'?864e5:36e5);if(!s.lastTs)s.lastTs=Date.now();if(Date.now()-s.lastTs>=gap){s.lastTs=Date.now();fire(s);ch=true}}});
+  if(ch){save();render()}
+}
+setInterval(tick,20000);
+
+/* ---- Views ---- */
+function meter(k){
+  const max=Math.max(k.high*1.3,k.balance*1.05,1),pct=v=>Math.min(100,v/max*100);
+  const col={ok:'var(--mint)',low:'var(--rose)',high:'var(--peach)'}[zone(k)];
+  return `<div class="bar"><i style="width:${pct(k.balance)}%;background:${col}"></i><b style="left:${pct(k.low)}%"></b><b style="left:${pct(k.high)}%"></b></div>
+  <div class="mut">Alert below ${fmt(k.low)} · above ${fmt(k.high)}</div>`;
+}
+function zoneChip(k){const z=zone(k);return `<span class="chip ${z}">${{ok:'On track',low:'Low',high:'High'}[z]}</span>`}
+function reqRow(r,parent){
+  const k=kid(r.kid);if(!k)return '';
+  const sign=r.type==='earn'?'+':'−';
+  return `<div><div><b>${parent?esc(k.name)+' · ':''}${sign}${fmt(r.min)}</b> <span class="chip ${r.status}">${r.status}</span>
+  <div class="mut">${r.type==='earn'?'Exercised '+r.ex+' min':'Screen time used'} · ${esc(r.note||'No note')} · ${ago(r.ts)}</div></div>
+  ${parent&&r.status==='pending'?`<div class="btns" style="margin:0"><button class="p ok sm" data-act="approve" data-id="${r.id}">✓</button><button class="d sm" data-act="deny" data-id="${r.id}">✕</button></div>`:''}</div>`;
+}
+function childHome(){
+  const k=kid(S.kid);if(!k)return '<div class="empty">No child selected</div>';
+  const z=zone(k);
+  return `<div class="card"><div class="kid"><div class="av">${k.emoji}</div><div><div class="mut">Hi ${esc(k.name)}! Your screen time</div><div class="big">${fmt(k.balance)}</div></div><div style="margin-left:auto">${zoneChip(k)}</div></div>${meter(k)}</div>
+  ${z==='low'?'<div class="banner low">⚠️ You are running low. Go move around to earn more!</div>':''}
+  <div class="card"><b>🏃 I exercised</b>
+    <div class="two"><div><label>Minutes</label><input id="exMin" type="number" min="1" value="30"></div><div><label>Activity</label><input id="exNote" placeholder="e.g. Soccer"></div></div>
+    <div class="mut" style="margin-top:6px">Earns ${S.set.ratio}× screen minutes once a parent approves.</div>
+    <div class="btns"><button class="p" data-act="earn">Ask to add time</button></div></div>
+  <div class="card"><b>📱 I used screen time</b>
+    <div class="two"><div><label>Minutes</label><input id="spMin" type="number" min="1" value="30"></div><div><label>What for</label><input id="spNote" placeholder="e.g. Games"></div></div>
+    <div class="btns"><button class="s" data-act="spend">Ask to subtract time</button></div></div>
+  <p class="mut">Everything you enter waits for a parent to approve it.</p>`;
+}
+function childHist(){
+  const rs=S.reqs.filter(r=>r.kid===S.kid);
+  return `<h2>My history</h2><div class="card list">${rs.length?rs.map(r=>reqRow(r,false)).join(''):'<div class="empty">Nothing yet</div>'}</div>`;
+}
+function parentHome(){
+  const n=pending().length;
+  const warns=S.kids.filter(k=>zone(k)!=='ok');
+  return `${n?`<div class="banner high" data-act="tab" data-id="approvals" style="cursor:pointer">🔔 ${n} request${n>1?'s':''} waiting for approval →</div>`:''}
+  ${warns.map(k=>`<div class="banner ${zone(k)}">${k.emoji} ${esc(k.name)}: ${zone(k)==='low'?'below':'above'} the ${zone(k)==='low'?fmt(k.low):fmt(k.high)} alert (${fmt(k.balance)})</div>`).join('')}
+  <h2>Kids</h2>
+  ${S.kids.map(k=>`<div class="card"><div class="kid"><div class="av">${k.emoji}</div><div><b>${esc(k.name)}</b><span class="pill">${esc(k.device)}</span><div class="big" style="font-size:26px">${fmt(k.balance)}</div></div><div style="margin-left:auto">${zoneChip(k)}</div></div>${meter(k)}
+    <div class="btns"><input id="adj-${k.id}" type="number" placeholder="± minutes" style="width:120px"><button class="s sm" data-act="adjust" data-id="${k.id}">Adjust directly</button><button class="s sm" data-act="viewkid" data-id="${k.id}">View as ${esc(k.name)}</button></div></div>`).join('')}
+  <div class="card"><b>➕ Add a child</b><div class="two"><div><label>Name</label><input id="newName"></div><div><label>Device</label><select id="newDev"><option>Android</option><option>iPhone</option><option>iPad</option><option>Windows PC</option></select></div></div><div class="btns"><button class="p" data-act="addkid">Add</button></div></div>`;
+}
+function approvals(){
+  const p=pending(),h=S.reqs.filter(r=>r.status!=='pending').slice(0,15);
+  return `<h2>Needs approval</h2><div class="card list">${p.length?p.map(r=>reqRow(r,true)).join(''):'<div class="empty">All caught up 🎉</div>'}</div>
+  <h2>Recent decisions</h2><div class="card list">${h.length?h.map(r=>reqRow(r,true)).join(''):'<div class="empty">None yet</div>'}</div>`;
+}
+function tog(id,on){return `<span class="tog"><input type="checkbox" id="${id}" data-act="tog" ${on?'checked':''}><span></span></span>`}
+function alerts(){
+  const T=S.set.types;
+  return `<h2>Push notifications</h2><div class="card list">
+   <div><div><b>Push notifications</b><div class="mut">Master switch</div></div>${tog('t-push',S.set.push)}</div>
+   <div><div>New requests from kids</div>${tog('t-request',T.request)}</div>
+   <div><div>Low balance warnings</div>${tog('t-low',T.low)}</div>
+   <div><div>High balance warnings</div>${tog('t-high',T.high)}</div>
+   <div><div>Scheduled reminders</div>${tog('t-reminder',T.reminder)}</div></div>
+   <div class="btns"><button class="s" data-act="testpush">Send test notification</button></div>
+   <div class="mock">Mock: shows an in-app toast and a browser notification if allowed. A real build sends through Firebase Cloud Messaging (Android) and APNs (iOS).</div>
+  <h2>Warning thresholds</h2>${S.kids.map(k=>`<div class="card"><b>${k.emoji} ${esc(k.name)}</b> ${zoneChip(k)}<div class="two"><div><label>Warn below (min)</label><input type="number" id="lo-${k.id}" value="${k.low}"></div><div><label>Warn above (min)</label><input type="number" id="hi-${k.id}" value="${k.high}"></div></div><div class="btns"><button class="s sm" data-act="thresh" data-id="${k.id}">Save</button><button class="d sm" data-act="rmkid" data-id="${k.id}">Remove child</button></div></div>`).join('')}
+  <h2>Earning rate</h2><div class="card"><label>Screen minutes earned per exercise minute</label><input id="ratio" type="number" step="0.25" min="0" value="${S.set.ratio}"><div class="btns"><button class="s sm" data-act="ratio">Save</button></div></div>
+  <h2>Recent alerts</h2><div class="card list">${S.feed.length?S.feed.slice(0,10).map(f=>`<div><div><b>${esc(f.title)}</b><div class="mut">${esc(f.body)} · ${ago(f.ts)}</div></div></div>`).join(''):'<div class="empty">Nothing yet</div>'}</div>`;
+}
+function schedule(){
+  return `<h2>Reminder schedule</h2><p class="mut" style="margin-top:-4px">Pick any rhythm: specific days and time, or every few hours/days.</p>
+  ${S.sched.map(s=>{const nx=nextRun(s);return `<div class="card"><div class="kid" style="justify-content:space-between"><div><b>${esc(s.label)}</b><div class="mut">${s.mode==='weekly'?s.days.map(d=>DAYS[d]).join(', ')+' at '+s.time:'Every '+s.every+' '+s.unit}</div><div class="mut">${s.on&&nx?'Next: '+nx.toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):'Paused'}</div></div>${tog('sc-'+s.id,s.on)}</div>
+  <div class="btns"><button class="s sm" data-act="fire" data-id="${s.id}">Fire now</button><button class="d sm" data-act="delsched" data-id="${s.id}">Delete</button></div></div>`}).join('')||'<div class="empty">No schedules</div>'}
+  <div class="card"><b>➕ New schedule</b>
+   <label>Name</label><input id="sLabel" placeholder="e.g. After-dinner check">
+   <label>Type</label><select id="sMode"><option value="weekly">Certain days &amp; time</option><option value="every">Repeat every…</option></select>
+   <div id="wk"><label>Days</label><div class="days">${DAYS.map((d,i)=>`<label><input type="checkbox" name="sd" value="${i}" ${i>0&&i<6?'checked':''}><span>${d}</span></label>`).join('')}</div><label>Time</label><input id="sTime" type="time" value="18:00"></div>
+   <div id="ev" style="display:none" class="two"><div><label>Every</label><input id="sEvery" type="number" min="1" value="4"></div><div><label>Unit</label><select id="sUnit"><option value="hours">hours</option><option value="days">days</option></select></div></div>
+   <div class="btns"><button class="p" data-act="addsched">Add schedule</button></div></div>`;
+}
+function connect(){
+  return `<h2>Device &amp; platform links</h2><div class="mock">Mockup: connecting here only simulates sign-in and logs a fake sync. See each note for what is really possible.</div>
+  ${Object.entries(INTEG).map(([id,x])=>`<div class="card"><div class="kid" style="justify-content:space-between"><div><b>${x.ic} ${x.name}</b><div class="mut">${S.integ[id]?'Connected · pushes allowance on approval':'Not connected'}</div></div>${tog('in-'+id,S.integ[id])}</div><div class="mut" style="margin-top:8px">${x.note}</div></div>`).join('')}
+  <div class="btns"><button class="s" data-act="reset">Reset demo data</button></div>`;
+}
+
+const PTABS=[['home','🏠','Home'],['approvals','✅','Approvals'],['alerts','🔔','Alerts'],['schedule','🗓️','Schedule'],['connect','🔗','Links']];
+const CTABS=[['home','🏠','Home'],['hist','📜','History']];
+function render(){
+  document.getElementById('roleSeg').innerHTML=`<button data-act="role" data-id="parent" class="${S.role==='parent'?'on':''}">Parent</button><button data-act="role" data-id="child" class="${S.role==='child'?'on':''}">Child${S.role==='child'&&kid(S.kid)?': '+esc(kid(S.kid).name):''}</button>`;
+  const tabs=S.role==='parent'?PTABS:CTABS;if(!tabs.find(t=>t[0]===S.tab))S.tab='home';
+  document.getElementById('nav').innerHTML=tabs.map(([id,ic,l])=>`<button data-act="tab" data-id="${id}" class="${S.tab===id?'on':''}"><span class="ic">${ic}</span>${l}${id==='approvals'&&pending().length?`<span class="badge">${pending().length}</span>`:''}</button>`).join('');
+  const v=S.role==='parent'?{home:parentHome,approvals,alerts,schedule,connect}:{home:childHome,hist:childHist};
+  document.getElementById('app').innerHTML=(v[S.tab]||v.home)();
+  save();
+}
+
+/* ---- Actions ---- */
+const $=id=>document.getElementById(id);
+function addReq(type,min,ex,note){
+  const k=kid(S.kid);
+  if(!(min>0)){notify('request','Enter minutes','Type a number greater than 0.');return}
+  if(type==='spend'&&min>k.balance){S.feed.shift();toastForce('Not enough time','You only have '+fmt(k.balance)+'.');return}
+  S.reqs.unshift({id:uid(),kid:k.id,type,min,ex,note,status:'pending',ts:Date.now()});
+  toastForce('Sent to parent ✓','Waiting for approval.');
+  notify('request',k.name+' sent a request',(type==='earn'?'+':'−')+fmt(min)+(note?' · '+note:''));
+}
+function toastForce(a,b){const t=document.createElement('div');t.className='toast';t.innerHTML='<b>'+esc(a)+'</b>'+esc(b);$('toasts').appendChild(t);setTimeout(()=>t.remove(),3500)}
+function decide(id,ok){
+  const r=S.reqs.find(x=>x.id===id),k=r&&kid(r.kid);if(!r||!k||r.status!=='pending')return;
+  if(ok){
+    if(r.type==='spend'&&r.min>k.balance){toastForce('Cannot approve',k.name+' only has '+fmt(k.balance)+'.');return}
+    k.balance+=r.type==='earn'?r.min:-r.min;r.status='approved';syncOut(k);checkWarn(k);
+  }else r.status='denied';
+}
+const A={
+  role(id){S.role=id;S.tab='home'},
+  tab(id){S.tab=id},
+  viewkid(id){S.kid=id;S.role='child';S.tab='home'},
+  earn(){const ex=+$('exMin').value;addReq('earn',Math.round(ex*S.set.ratio),ex,$('exNote').value.trim())},
+  spend(){addReq('spend',+$('spMin').value,0,$('spNote').value.trim())},
+  approve(id){decide(id,true)},deny(id){decide(id,false)},
+  adjust(id){const k=kid(id),v=parseInt($('adj-'+id).value);if(!v)return;k.balance=Math.max(0,k.balance+v);syncOut(k);checkWarn(k)},
+  addkid(){const n=$('newName').value.trim();if(!n)return;S.kids.push({id:uid(),name:n,emoji:['🐸','🐙','🦉','🐳','🐯'][S.kids.length%5],balance:60,low:30,high:180,device:$('newDev').value})},
+  rmkid(id){if(confirm('Remove this child and their requests?')){S.kids=S.kids.filter(k=>k.id!==id);S.reqs=S.reqs.filter(r=>r.kid!==id);if(S.kid===id)S.kid=(S.kids[0]||{}).id}},
+  thresh(id){const k=kid(id);k.low=+$('lo-'+id).value||0;k.high=+$('hi-'+id).value||0;checkWarn(k)},
+  ratio(){S.set.ratio=Math.max(0,+$('ratio').value||1)},
+  testpush(){const was=S.set.push,wt=S.set.types.reminder;notify('reminder','Test notification','If you can read this, alerts are working.');if(!was||!wt)toastForce('Muted','That alert type is switched off.')},
+  fire(id){fire(S.sched.find(s=>s.id===id))},
+  delsched(id){S.sched=S.sched.filter(s=>s.id!==id)},
+  addsched(){
+    const label=$('sLabel').value.trim()||'Reminder',mode=$('sMode').value;
+    if(mode==='weekly'){const days=[...document.querySelectorAll('[name=sd]:checked')].map(x=>+x.value);if(!days.length){toastForce('Pick at least one day','');return}
+      S.sched.push({id:uid(),label,mode,days,time:$('sTime').value||'18:00',on:true,last:''})}
+    else S.sched.push({id:uid(),label,mode:'every',every:Math.max(1,+$('sEvery').value||1),unit:$('sUnit').value,on:true,lastTs:Date.now()});
+  },
+  reset(){S=seed()},
+  tog(id,el){
+    if(id==='t-push'){S.set.push=el.checked;if(el.checked&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission()}
+    else if(id.startsWith('t-'))S.set.types[id.slice(2)]=el.checked;
+    else if(id.startsWith('sc-')){const s=S.sched.find(x=>x.id===id.slice(3));s.on=el.checked;if(s.mode==='every')s.lastTs=Date.now()}
+    else if(id.startsWith('in-')){const i=id.slice(3);S.integ[i]=el.checked;if(el.checked)S.feed.unshift({id:uid(),type:'sync',title:'Connected '+INTEG[i].name,body:'Mock sign-in succeeded.',ts:Date.now()})}
+  }
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el||el.dataset.act==='tog')return;
+  A[el.dataset.act]&&A[el.dataset.act](el.dataset.id);render();
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='sMode'){$('wk').style.display=e.target.value==='weekly'?'':'none';$('ev').style.display=e.target.value==='weekly'?'none':'';return}
+  if(e.target.dataset.act==='tog'){A.tog(e.target.id,e.target);render()}
+});
+render();tick();
+</script>
+</body>
+</html>
