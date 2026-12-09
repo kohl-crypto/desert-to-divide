@@ -3,3 +3,8 @@ date,project,chunk,agent,kind,duration_s,tokens,outcome,rework,notes
 2026-12-09,screen-time,usage-api-spec,architect,spec,144,44980,"draft spec delivered",1,"revision after reviews in progress"
 2026-12-09,screen-time,usage-api-spec,reviewer,review,93,47711,"fix first; 13 findings",0,
 2026-12-09,screen-time,usage-api-spec,privacy-reviewer,review,50,28851,"fix first + needs legal input; 10 findings",0,
+2026-12-09,screen-time,usage-api-spec,architect,revision,263,75400,"revision 2 after round-1 reviews",1,"round 2 found new contradictions introduced by the revision"
+2026-12-09,screen-time,usage-api-spec,reviewer,review,74,40867,"round 2: fix first; new gaps N1-N6",0,
+2026-12-09,screen-time,usage-api-spec,privacy-reviewer,review,80,39868,"round 2: fix first; Q1-Q5",0,
+2026-12-09,screen-time,usage-api-spec,scribe,record,40,96935,"log, metrics and Dremur updates done",0,"12 tool uses; more tokens than the recording job warranted"
+2026-12-09,screen-time,usage-api-spec,process-monitor,monitor,67,107542,"first run: 3 suggestions",0,"read git, Dremur and process log; 10 tool uses"
