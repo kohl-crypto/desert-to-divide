@@ -47,5 +47,5 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
 - **Round 2** (reviewer + privacy-reviewer): both "fix first". Mostly new gaps introduced by revision 2 (contradicting throttles, deleted usage reappearing, incomplete agent error handling, section 7 still over-promising). Findings: `docs/specs/review-2026-12-09-round2-usage-reporting-api.md`.
 - **Revision 3** (architect): fixed N1-N6, missing endpoints/fields and Q1-Q5; lawyer list added as section 11; about 10 pages. **Not re-reviewed.**
 - **Process monitor, first run:** 3 suggestions in `suggestions.md` (cap review rounds and make revisions self-checking; orchestrator logs cost rows itself; Dremur tracker drift). Tracker drift and the 4 missing metrics rows were fixed by the orchestrator. The two playbook changes wait for the owner's approval.
-- **Cost so far:** about 0.5M tokens across 11 agent runs (see `metrics.csv`; revision 3 tokens not recorded).
+- **Cost so far:** about 0.6M tokens across 11 agent runs (see `metrics.csv`).
 - **Open:** owner answers to 9 questions; stack and identity provider; lawyer review before any real child's data; app catalog and helpline research; CI.
