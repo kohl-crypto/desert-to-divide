@@ -13,8 +13,8 @@ The orchestrator is the **main Claude session** running this playbook. It is not
 2. **Plan.** Split the goal into slices that touch different files. Run independent slices in parallel (max 4 at once); run dependent ones in order. If a slice is a one-line change, do it inline instead of delegating.
 3. **Brief each subagent** with: goal, files it may touch, files it must not touch, definition of done, and the output format (short report: what changed, what is unverified, open questions). The brief is all it knows.
 4. **Dispatch** independent subagents in a single message so they run concurrently.
-5. **Verify.** Send every builder's output to `reviewer` (fresh context, no builder reasoning). Do not accept "done" without evidence (test output, screenshot, diff).
-6. **Record** via `scribe`: a process-log entry in git and a note or task update in Dremur, in the same turn as the work.
+5. **Verify.** Send every builder's output to `reviewer` (fresh context, no builder reasoning), and every spec or data-touching change also to `privacy-reviewer`. Run them in parallel. Do not accept "done" without evidence (test output, screenshot, diff).
+6. **Record** via `scribe`: a process-log entry in git, one `metrics.csv` row per agent run (time, tokens, outcome, rework), and a note or task update in Dremur, in the same turn as the work.
 7. **Commit and push** to the branch the session names. Never open a pull request unless asked.
 8. **Hand off to `process-monitor`** at the end of a chunk or on its schedule. It reports on how the process went; it does not do project work.
 
@@ -25,7 +25,8 @@ The orchestrator is the **main Claude session** running this playbook. It is not
 | `researcher` | Feasibility, API/platform facts, with sources | No |
 | `architect` | Data model, REST API contract, specs in `docs/` | Docs only |
 | `builder` | One scoped slice (backend, Android, iOS, desktop agent, web UI) | Yes |
-| `reviewer` | Independent review, tests, privacy check | No |
+| `reviewer` | Independent review of correctness, permissions and tests | No |
+| `privacy-reviewer` | Children's-data privacy and safety review of every spec and data-touching change | No |
 | `scribe` | Process log in git, notes and task updates in Dremur | Docs only |
 | `process-monitor` | Watches project, agents and this playbook; proposes improvements | Docs only |
 
