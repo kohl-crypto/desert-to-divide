@@ -29,3 +29,6 @@ This repo is a reusable **trip tour guide**. The same trip data drives two outpu
 - Pastel palette: peach `F7B89A`, rose `F2A7B8`, lavender `C3B1E1`, mint `A8D8C9`, sky `B8D8F0`. Ink `3D3A4B`.
 - Keep `index.html` single-file (no external requests) so it works offline and from a downloaded copy.
 - Check-offs are stored in `localStorage` under the `d2d2-` prefix. Change the prefix for a new trip.
+
+## Agent team (Screen Time project and future projects)
+Orchestrator playbook: `.claude/skills/orchestrate/SKILL.md` (run by the main session). Subagents: `.claude/agents/` (researcher, architect, builder, reviewer, scribe, process-monitor). Every step is logged in `docs/process-log/<project>.md` and in the matching Dremur project; the monitor's proposals go in `docs/process-log/suggestions.md`.
