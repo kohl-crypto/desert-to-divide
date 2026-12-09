@@ -8,3 +8,4 @@ date,project,chunk,agent,kind,duration_s,tokens,outcome,rework,notes
 2026-12-09,screen-time,usage-api-spec,privacy-reviewer,review,80,39868,"round 2: fix first; Q1-Q5",0,
 2026-12-09,screen-time,usage-api-spec,scribe,record,40,96935,"log, metrics and Dremur updates done",0,"12 tool uses; more tokens than the recording job warranted"
 2026-12-09,screen-time,usage-api-spec,process-monitor,monitor,67,107542,"first run: 3 suggestions",0,"read git, Dremur and process log; 10 tool uses"
+2026-12-09,screen-time,usage-api-spec,architect,revision,,,"revision 3 after round-2 reviews; not re-reviewed",1,"figures not captured"

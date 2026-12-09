@@ -41,3 +41,11 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
   - Google Play usage-access rule still unverified.
   - Scope line recorded in Dremur for the REST API task: iOS cannot report per-app usage; v1 = Android, Windows, macOS. Stated by the orchestrator; not yet a decision by the owner.
 - **Not committed or pushed** at time of writing; the orchestrator will commit.
+
+## 2026-12-09: Spec revisions 2 and 3, round-2 reviews, first monitor run
+- **Revision 2** (architect): fixed R1-R13 and most privacy items; proposed defaults added for owner-dependent items. Spec grew from about 4 to 8 pages.
+- **Round 2** (reviewer + privacy-reviewer): both "fix first". Mostly new gaps introduced by revision 2 (contradicting throttles, deleted usage reappearing, incomplete agent error handling, section 7 still over-promising). Findings: `docs/specs/review-2026-12-09-round2-usage-reporting-api.md`.
+- **Revision 3** (architect): fixed N1-N6, missing endpoints/fields and Q1-Q5; lawyer list added as section 11; about 10 pages. **Not re-reviewed.**
+- **Process monitor, first run:** 3 suggestions in `suggestions.md` (cap review rounds and make revisions self-checking; orchestrator logs cost rows itself; Dremur tracker drift). Tracker drift and the 4 missing metrics rows were fixed by the orchestrator. The two playbook changes wait for the owner's approval.
+- **Cost so far:** about 0.5M tokens across 11 agent runs (see `metrics.csv`; revision 3 tokens not recorded).
+- **Open:** owner answers to 9 questions; stack and identity provider; lawyer review before any real child's data; app catalog and helpline research; CI.
