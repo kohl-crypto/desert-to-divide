@@ -55,3 +55,9 @@ Written by the `process-monitor` agent; newest at the bottom. Each also goes to 
 - **Benefit:** the board matches the repo; nobody builds a brief link that is not wanted.
 - **Effort:** a few minutes.
 - **Recommendation:** do it in the next scribe or orchestrator update.
+
+## 2026-12-10: Owner decisions on the first monitor run
+- Suggestion 1 (revisions self-check, max 3 review rounds per spec): **approved and applied** to `architect.md` and `orchestrate/SKILL.md`.
+- Suggestion 2 (orchestrator logs `metrics.csv` rows itself; scribe no longer does): **approved and applied** to `orchestrate/SKILL.md` and `scribe.md`.
+- Suggestion 3 (tracker drift): fixed on 2026-12-09.
+- Owner also asked for a daily run and for automatic triggers. Added 11 triggers to `process-monitor.md`; a daily scheduled task was created (21:17 America/Denver). Scheduled sessions carry no Dremur connector in this organization, so the daily run writes to git only and skips the Dremur-dependent triggers; Dremur sync is deferred until that feature exists.

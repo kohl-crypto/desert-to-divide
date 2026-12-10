@@ -14,7 +14,7 @@ The orchestrator is the **main Claude session** running this playbook. It is not
 3. **Brief each subagent** with: goal, files it may touch, files it must not touch, definition of done, and the output format (short report: what changed, what is unverified, open questions). The brief is all it knows.
 4. **Dispatch** independent subagents in a single message so they run concurrently.
 5. **Verify.** Send every builder's output to `reviewer` (fresh context, no builder reasoning), and every spec or data-touching change also to `privacy-reviewer`. Run them in parallel. Do not accept "done" without evidence (test output, screenshot, diff).
-6. **Record** via `scribe`: a process-log entry in git, one `metrics.csv` row per agent run (time, tokens, outcome, rework), and a note or task update in Dremur, in the same turn as the work.
+6. **Record:** the orchestrator appends one `metrics.csv` row per agent run itself, right after the run returns (only it sees the token and time figures), including the scribe's own run. Then, for a large chunk, `scribe` writes the process-log entry and the Dremur update; for a short one (one or two lines), the orchestrator does it inline. Every review round and revision gets its own log entry.
 7. **Commit and push** to the branch the session names. Never open a pull request unless asked.
 8. **Hand off to `process-monitor`** at the end of a chunk or on its schedule. It reports on how the process went; it does not do project work.
 
@@ -36,4 +36,5 @@ The orchestrator is the **main Claude session** running this playbook. It is not
 - Ask the user before anything outward-facing or hard to reverse: new recurring schedules, sharing, publishing, deleting, spending money, contacting people.
 - Children's data: collect the minimum, no real children's data in fixtures, no secrets in the repo.
 - If a subagent fails twice on the same brief, stop, rewrite the brief, and tell `process-monitor`.
+- At most 3 review rounds per spec. After that, or earlier if open owner questions block the fixes, stop and ask the owner the open questions before any further revision. Round 2+ reviewers get the diff since the last round plus the architect's consistency table, and are told to hunt regressions first.
 - Do not mock results the user did not ask to be mocked. Say what is unverified.

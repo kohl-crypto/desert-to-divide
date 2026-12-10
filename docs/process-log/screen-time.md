@@ -49,3 +49,9 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
 - **Process monitor, first run:** 3 suggestions in `suggestions.md` (cap review rounds and make revisions self-checking; orchestrator logs cost rows itself; Dremur tracker drift). Tracker drift and the 4 missing metrics rows were fixed by the orchestrator. The two playbook changes wait for the owner's approval.
 - **Cost so far:** about 0.6M tokens across 11 agent runs (see `metrics.csv`).
 - **Open:** owner answers to 9 questions; stack and identity provider; lawyer review before any real child's data; app catalog and helpline research; CI.
+
+## 2026-12-10: Monitor changes approved, daily run, build starts
+- Owner approved both monitor suggestions; applied to the playbook, architect and scribe (and synced to `templates/agent-team/`).
+- Added 11 automatic triggers to `process-monitor.md`.
+- Created the daily scheduled task for the monitor (21:17 America/Denver). Limitation: connectors cannot be attached to scheduled tasks here, so its sessions have no Dremur tools; it records in git and skips Dremur-dependent triggers. Owner will revisit when Dremur sync is available.
+- Owner said to start building. Wave 1 started: contract slice (`screen-time/contract/`) by a builder. Later waves (agents, backend) depend on the frozen contract; backend still needs a stack and identity provider decision.
