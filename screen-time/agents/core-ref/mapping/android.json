@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0-proposal",
+  "platform": "android",
+  "status": "PROPOSAL (not owner-approved, not reviewed against a device)",
+  "unverified": "Keys are the ApplicationInfo.category constant names from research-app-categorisation.md (UNDEFINED, GAME, AUDIO, VIDEO, IMAGE, SOCIAL, NEWS, MAPS, PRODUCTIVITY, ACCESSIBILITY). The numeric constants and the rate of UNDEFINED apps are UNVERIFIED and must be measured on pilot devices (test accounts only). Whether Google Play sets the installer hint is UNVERIFIED. AUDIO, IMAGE, NEWS, MAPS and ACCESSIBILITY have no natural home in the nine keys (spec 1, D28): IMAGE -> creativity is a guess; the rest -> other.",
+  "map": {
+    "GAME": "games",
+    "VIDEO": "video",
+    "SOCIAL": "social",
+    "PRODUCTIVITY": "productivity",
+    "IMAGE": "creativity",
+    "AUDIO": "other",
+    "NEWS": "other",
+    "MAPS": "other",
+    "ACCESSIBILITY": "other",
+    "UNDEFINED": "other"
+  },
+  "default": "other"
+}

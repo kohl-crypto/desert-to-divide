@@ -1,0 +1,9 @@
+{
+  "name": "screen-time-core-ref",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Executable behaviour reference for the Screen Time device agents (no runtime dependencies).",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}

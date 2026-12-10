@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0-proposal",
+  "platform": "windows",
+  "status": "PROPOSAL (not owner-approved)",
+  "unverified": "No standard on-device category was found for desktop apps (research-app-categorisation.md; 'no local API' is an inference from not finding one). Every app is therefore `other` unless the curated catalog (categories.json apps.windows, keyed by lowercase executable name) lists it. The catalog has no Windows entries yet.",
+  "map": {},
+  "default": "other"
+}
