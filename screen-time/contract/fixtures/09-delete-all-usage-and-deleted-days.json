@@ -1,0 +1,193 @@
+{
+  "name": "09-delete-all-usage-and-deleted-days",
+  "description": "Parent deletes ALL usage (no range). Config then lists the range from the earliest stored day to today_local. An upload (still built on the old config_version... then the new one) shows the `deleted` rejection for a past day inside the range, while today (the day containing deleted_at) is accepted.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "delete all usage (recent sign-in)",
+      "operationId": "deleteChildUsage",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "label": "agent fetches config: range from earliest stored day to today",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "config_version": 15,
+          "usage_detail": "category",
+          "time_zone": "Europe/Tallinn",
+          "next_time_zone": null,
+          "next_time_zone_from": null,
+          "upload_interval_sec": 3600,
+          "max_backfill_days": 7,
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "deleted_ranges": [
+            {
+              "from": "2026-12-03",
+              "to": "2026-12-10",
+              "deleted_at": "2026-12-10T12:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "upload: past day in the range is rejected deleted, today accepted",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "6513270e-269e-4d37-b2a7-4de452e6b438"
+        },
+        "body": {
+          "batch_id": "6513270e-269e-4d37-b2a7-4de452e6b438",
+          "seq": 400,
+          "sent_at": "2026-12-10T17:00:04Z",
+          "config_version": 15,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 47
+                }
+              ]
+            },
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "video",
+                  "minutes": 10
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "6513270e-269e-4d37-b2a7-4de452e6b438",
+          "accepted_days": [
+            "2026-12-10"
+          ],
+          "rejected_days": [
+            {
+              "day": "2026-12-09",
+              "reason": "deleted"
+            }
+          ],
+          "config": {
+            "config_version": 15,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": [
+              {
+                "from": "2026-12-03",
+                "to": "2026-12-10",
+                "deleted_at": "2026-12-10T12:00:00Z"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "upload built before the deletion is stale",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "d23f0824-128b-4f33-8c5c-7fd0a6a3a450"
+        },
+        "body": {
+          "batch_id": "d23f0824-128b-4f33-8c5c-7fd0a6a3a450",
+          "seq": 401,
+          "sent_at": "2026-12-10T17:00:04Z",
+          "config_version": 14,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "video",
+                  "minutes": 12
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "d23f0824-128b-4f33-8c5c-7fd0a6a3a450",
+          "accepted_days": [],
+          "rejected_days": [
+            {
+              "day": "2026-12-10",
+              "reason": "config_stale"
+            }
+          ],
+          "config": {
+            "config_version": 15,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": [
+              {
+                "from": "2026-12-03",
+                "to": "2026-12-10",
+                "deleted_at": "2026-12-10T12:00:00Z"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

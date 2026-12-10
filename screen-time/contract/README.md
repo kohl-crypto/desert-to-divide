@@ -1,6 +1,6 @@
 # Contract slice (slice 0): usage reporting API
 
-Source of truth: `docs/specs/usage-reporting-api.md` revision 3. Contract version: **0.2.0** (spec revision 3.1; draft until the orchestrator freezes it after review).
+Source of truth: `docs/specs/usage-reporting-api.md` revision 3. Contract version: **0.2.0** (spec revision 3.2; draft until the orchestrator freezes it after review).
 
 No real child's data may be collected before the legal gate (spec section 11). Everything here is synthetic.
 
@@ -9,7 +9,7 @@ No real child's data may be collected before the legal gate (spec section 11). E
 | File | What |
 |---|---|
 | `openapi.yaml` | OpenAPI 3.1: 54 operations, three auth schemes (`parentSession`, `childSession`, `deviceToken`), shared error and 429 responses, `Idempotency-Key` parameter. `x-rate-limit` and `x-requires-recent-auth` mark spec limits and the RA rule. `x-owner-decision` marks a PROPOSED DEFAULT or OWNER DECISION (D-number from spec section 10). |
-| `fixtures/*.json` | Eight flows: pair a device, upload with rejected days, offline replay, approve an auto request, token rotation, consent withdrawal, export/audit/device delete, family ownership and limits. Steps marked `negative_test` deliberately break a request rule. `fixtures/_fixture.schema.json` is the envelope schema. |
+| `fixtures/*.json` | Ten flows: pair a device, upload with rejected days, offline replay, approve an auto request, token rotation, consent withdrawal, export/audit/device delete, family ownership and limits, delete-all with a `deleted` rejected day, app-mode upload with labels and `_other`. Steps marked `negative_test` deliberately break a request rule. `fixtures/_fixture.schema.json` is the envelope schema. |
 | `validate.mjs` | Lints the OpenAPI and validates each fixture step. |
 
 | `categories.json`, `never-upload.json` | Schema-valid PLACEHOLDERS required by spec section 8 (the contract may freeze with the nine categories and no apps, and an empty never-upload list). Contents need curation and are NOT written here. The validator checks them against `CategoriesCatalog` / `NeverUploadCatalog`. |
@@ -33,6 +33,19 @@ Exit code is 0 only if Redocly lint passes and every fixture step validates. Nod
 What this does NOT prove: that the spec's business rules hold (balances, totals, ordering); fixtures are shape-checked only. Rules the schema cannot express (listed under "Not expressible" below) are documented in descriptions only. Redocly runs its built-in recommended ruleset.
 
 ## CHANGELOG
+
+### v0.2.1 (2026-12-10), spec patch 3.2
+Text-only patch on 3.1 (spec sections 12 to 14). No endpoints added.
+- **F1** `DELETE /devices/{id}?delete_usage=true` also writes a `usage.delete` audit event (target_ids child_id + device_id) and is announced to all parents (documented). The audit action enum already contained `usage.delete`, and the spec's action table still lists 27 actions, not 28, so the enum is unchanged at 27.
+- **F2/M3** The pairing and invite `code` fields are now unconstrained in the schema: any wrong, expired, used or malformed code is `400 pairing_failed` / `400 invite_failed`, never `bad_request`. Invite order is throttle, code, then `409 already_in_family` (code not consumed). The `Code` schema is removed. Fixtures 01 and 08 cover these.
+- **M1** `Idempotent-Replay: true` declared on `createMyRequest` and `createAdjustment` (replay returns the stored 201); `validate.mjs` allows it there.
+- **M2** `createMyRequest` returns `ChildRequest`, now exactly ten fields including `version`, nullable fields always present.
+- **M4** `Request.minutes` minimum is 0 (0 only on withdrawn auto requests); `ChildRequest.minutes` stays at least 1.
+- **M5** `deleteChildUsage` with no range records earliest stored day to the later of the latest stored day and `today_local` (documented; fixture 09).
+- **M6** `getMyUsageSummary` declares `400 bad_request` for a range over 31 days.
+- **S0** Device agents may rotate their own token and `deleteChild` needs owner plus RA (descriptions).
+- **D28/D29** `x-owner-decision` on `CategoryKey` (nine fixed keys) and on `UsageItem` / `uploadUsageBatch` (unlisted apps upload as `_other` in app mode; `other` in category mode; `_other` carries no label). Fixture 10.
+- New fixtures 09 (`deleted` rejected day, delete-all range) and 10 (app-mode labels and `_other`). 10 fixtures, 74 steps.
 
 ### v0.2.0 (2026-12-10), spec revision 3.1
 Applies spec section 12 ("Contract changes the builder must make") and section 14.
@@ -112,12 +125,14 @@ Legend: **Resolved** = decided in the spec text and applied here. **Owner** = im
 
 **Count: 39 Resolved, 9 Owner (items 1, 9, 22, 24, 27, 30, 32, 35, 45), 0 Open.** Two of the Resolved items carry a residual: item 2 (the identity provider must support `auth_time`, D13 open) and item 33 (catalog contents not written). Four new open items (49-52) are listed below.
 
-## New ambiguities found in v0.2.0 (still open)
+## New ambiguities found in v0.2.0 (49 and 52 open; 50 and 51 resolved as owner defaults in 3.2)
 
-49. **Owner transfer and confirm responses.** `POST /families/me/owner` and `POST /families/me/parents/{id}/confirm` have no response body in the spec (only "200"). The contract returns the `Parent` record. (spec 3 tables)
-50. **Research vs spec on category buckets.** `research-app-categorisation.md` recommends about 8 buckets that the platforms already provide (Android `ApplicationInfo.category`: games, audio, video, image, social, news, maps, productivity; macOS `public.app-category.*`; Windows: all `other`) with UNDEFINED mapped to `other`. Spec rev 3.1 keeps nine keys (games, video, social, communication, browser, education, creativity, productivity, other). Android AUDIO, IMAGE, NEWS, MAPS and most macOS values map onto none of the nine, and communication/browser/education/creativity have no platform source. The contract uses the spec's nine as the closed enum. The mapping table is the collectors' blocker (see below).
-51. **Fail-closed rule.** The research recommends dropping unclassified apps that are not on a known-safe list. The spec (section 1) sends unlisted apps to `other` and counts them. These conflict; the contract follows the spec.
-52. **`day_length(D)` is server-computed** (spec 3.6) and not carried in the API; a schema cannot cap each item by it, so the contract caps items at 3000 and the server enforces the real limit.
+Also open for the owner: spec F2a notes that checking `already_in_family` after the code reveals code validity to an in-family adult; the contract follows the spec order. The brief mentioned 28 audit actions; the spec table lists 27 (`usage.delete` already existed), so the enum stays at 27.
+
+49. **OPEN.** Owner transfer and confirm responses.** `POST /families/me/owner` and `POST /families/me/parents/{id}/confirm` have no response body in the spec (only "200"). The contract returns the `Parent` record. (spec 3 tables)
+50. **Research vs spec on category buckets. RESOLVED (owner default D28, spec 1, 10):** the nine keys stay; mapping tables are versioned separately. Original note: `research-app-categorisation.md` recommends about 8 buckets that the platforms already provide (Android `ApplicationInfo.category`: games, audio, video, image, social, news, maps, productivity; macOS `public.app-category.*`; Windows: all `other`) with UNDEFINED mapped to `other`. Spec rev 3.1 keeps nine keys (games, video, social, communication, browser, education, creativity, productivity, other). Android AUDIO, IMAGE, NEWS, MAPS and most macOS values map onto none of the nine, and communication/browser/education/creativity have no platform source. The contract uses the spec's nine as the closed enum. The mapping table is the collectors' blocker (see below).
+51. **Fail-closed rule. RESOLVED (owner default D29, spec 1, 3.1):** drop the app's identity, not its time. Original note: The research recommends dropping unclassified apps that are not on a known-safe list. The spec (section 1) sends unlisted apps to `other` and counts them. These conflict; the contract follows the spec.
+52. **OPEN.** `day_length(D)` is server-computed** (spec 3.6) and not carried in the API; a schema cannot cap each item by it, so the contract caps items at 3000 and the server enforces the real limit.
 
 ## Not expressible in the schema (documented in descriptions)
 

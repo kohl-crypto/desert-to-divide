@@ -256,6 +256,29 @@
           }
         }
       }
+    },
+    {
+      "label": "malformed code is pairing_failed, not bad_request",
+      "operationId": "pairDevice",
+      "negative_test": true,
+      "request": {
+        "body": {
+          "code": 12345,
+          "platform": "windows",
+          "agent_version": "1.0.0",
+          "label": "Test Family PC"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "pairing_failed",
+            "message": "Pairing failed.",
+            "request_id": "req-example-2b"
+          }
+        }
+      }
     }
   ]
 }

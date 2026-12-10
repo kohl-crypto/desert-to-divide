@@ -119,7 +119,7 @@ for (const f of files) {
       else if (!v(st.response.body)) fail(`${where}: response body: ${ajv.errorsText(v.errors)}`);
     } else if (st.response.body !== undefined) fail(`${where}: status ${code} declares no JSON body`);
     if (code === '429' && !hasProp(st.response.headers, 'Retry-After')) fail(`${where}: 429 needs Retry-After`);
-    if (st.response.headers?.['Idempotent-Replay'] && st.operationId !== 'uploadUsageBatch') fail(`${where}: Idempotent-Replay only on upload`);
+    if (st.response.headers?.['Idempotent-Replay'] && !['uploadUsageBatch', 'createMyRequest', 'createAdjustment'].includes(st.operationId)) fail(`${where}: Idempotent-Replay only on upload, child requests and adjustments`);
   });
   console.log(`ok  ${f} (${fx.steps.length} steps)`);
 }

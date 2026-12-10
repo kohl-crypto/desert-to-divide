@@ -23,6 +23,50 @@
       }
     },
     {
+      "label": "already in a family, valid code: 409 and code not consumed",
+      "operationId": "acceptInvite",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "code": "K7QM3XRP"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "already_in_family",
+            "message": "You already belong to a family.",
+            "request_id": "req-example-17b"
+          }
+        }
+      }
+    },
+    {
+      "label": "malformed code is invite_failed",
+      "operationId": "acceptInvite",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "code": "!!"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invite_failed",
+            "message": "Invite failed.",
+            "request_id": "req-example-17c"
+          }
+        }
+      }
+    },
+    {
       "label": "invitee accepts invite",
       "operationId": "acceptInvite",
       "request": {

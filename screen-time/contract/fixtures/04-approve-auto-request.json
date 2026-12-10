@@ -208,7 +208,11 @@
           "minutes": 30,
           "status": "pending",
           "source": "child",
-          "version": 1
+          "version": 1,
+          "usage_day": null,
+          "note": "Test soccer",
+          "created_at": "2026-12-10T15:02:00Z",
+          "decided_at": null
         }
       }
     },
@@ -236,10 +240,77 @@
               "usage_day": "2026-12-09",
               "note": null,
               "created_at": "2026-12-09T17:00:05Z",
-              "decided_at": "2026-12-10T08:00:00Z"
+              "decided_at": "2026-12-10T08:00:00Z",
+              "version": 5
             }
           ],
           "next_cursor": null
+        }
+      }
+    },
+    {
+      "label": "replay of the child request: stored response",
+      "operationId": "createMyRequest",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer cst_EXAMPLE-FAKE-CHILD-NOT-REAL-aaaaaaaaaaaaaaa",
+          "Idempotency-Key": "ab13edcd-8989-4200-ab66-63077c7ca3bb"
+        },
+        "body": {
+          "type": "earn",
+          "exercise_min": 30,
+          "note": "Test soccer"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "req_bdgcsqg7tyzf3eygelct",
+          "type": "earn",
+          "minutes": 30,
+          "status": "pending",
+          "source": "child",
+          "version": 1,
+          "usage_day": null,
+          "note": "Test soccer",
+          "created_at": "2026-12-10T15:02:00Z",
+          "decided_at": null
+        },
+        "headers": {
+          "Idempotent-Replay": "true"
+        }
+      }
+    },
+    {
+      "label": "replay of the adjustment: stored response",
+      "operationId": "createAdjustment",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL",
+          "Idempotency-Key": "ef4d17ab-713c-49a6-854d-e7224490ce33"
+        },
+        "body": {
+          "delta_min": -30,
+          "note": "Test adjustment"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "adj_lq6dvejqhup4tl5awaiw",
+          "child_id": "chd_t66pj2tsgxik4dep5gvy",
+          "parent_id": "par_qj4bz6325mlbij7rg7hu",
+          "delta_min": -30,
+          "applied_delta_min": -21,
+          "balance_min": 0,
+          "note": "Test adjustment",
+          "created_at": "2026-12-09T18:00:00Z"
+        },
+        "headers": {
+          "Idempotent-Replay": "true"
         }
       }
     }

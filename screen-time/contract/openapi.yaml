@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
   title: Earn It usage reporting API
-  version: 0.2.0
+  version: 0.2.1
   summary: Contract slice (slice 0) for the Screen Time usage-reporting system.
-  description: "Source of truth: `docs/specs/usage-reporting-api.md` revision 3.1. Section references such as\n\"spec 3.1\" point at that document.\
+  description: "Source of truth: `docs/specs/usage-reporting-api.md` revision 3.2. Section references such as\n\"spec 3.1\" point at that document.\
     \ Anything the spec does not define is listed in\n`README.md` under \"Ambiguities\"; where this file had to choose, the schema carries\n`x-spec-gap`\
     \ with the README item number.\n\nLEGAL GATE: no real child's data may be collected until a lawyer signs off (spec section 11).\nThe `stub_dev`\
     \ consent method exists only when `ENV != production`.\n\nRate limits (spec 5) are listed per operation in `x-rate-limit`. Every limited operation\
-    \ can\nreturn `429 rate_limited` with `Retry-After`.\n\n\n    v0.2.0 applies spec revision 3.1 (section 12). `x-owner-decision` marks schemas\
-    \ that implement a PROPOSED DEFAULT or an OWNER DECISION (D-numbers in spec section 10); builders implement the default."
+    \ can\nreturn `429 rate_limited` with `Retry-After`.\n\n\n    v0.2.1 applies spec revision 3.2 (patch on 3.1, sections 12 to 14). `x-owner-decision`\
+    \ marks schemas that implement a PROPOSED DEFAULT or an OWNER DECISION (D-numbers in spec section 10); builders implement the default."
   license:
     name: Proprietary (internal draft)
     identifier: LicenseRef-Internal
@@ -287,9 +287,10 @@ paths:
       - family
       operationId: acceptInvite
       summary: Accept an invite (signed-in adult)
-      description: Every CODE failure is `400 invite_failed`. Throttling (429) is checked BEFORE the code is looked at, so a 429 reveals nothing
-        about any code. Input is normalised (uppercase, dashes and spaces removed). The new parent is `pending_confirm` until the owner confirms
-        (`GET /parents/me` shows status).
+      description: 'Order of checks: (1) throttling 429; (2) code validation, every failure including a malformed code is `400 invite_failed`;
+        (3) `409 already_in_family`. A caller already in a family who sends a VALID code gets 409 and the code is NOT consumed. Residual risk
+        accepted in the spec: that 409 tells an in-family adult the code is valid. Whether to check already_in_family first is left to the owner
+        (spec section 12, F2a). Lookup is uniform and constant-time. The new parent is `pending_confirm` until the owner confirms (`GET /parents/me`).'
       x-rate-limit: 10 failures per hour per account and per IP
       security:
       - parentSession: []
@@ -299,12 +300,10 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - code
               additionalProperties: false
               properties:
                 code:
-                  $ref: '#/components/schemas/Code'
+                  description: 'Unconstrained here: any wrong, expired, used or malformed code is `400 invite_failed`.'
       responses:
         '201':
           description: Joined as pending_confirm parent
@@ -325,7 +324,7 @@ paths:
       x-owner-decision:
         id: D23
         status: PROPOSED DEFAULT (pending owner)
-        default: 409 already_in_family.
+        default: 409 already_in_family; check order is spec F2a (conflict noted for owner)
   /families/me/parents:
     get:
       tags:
@@ -827,6 +826,8 @@ paths:
           $ref: '#/components/responses/RateLimited'
         5XX:
           $ref: '#/components/responses/ServerError'
+      description: Owner only, and recent authentication (RA) required (D5). Hard delete with tombstone; audit keeps one `child_deleted` event
+        with no child id.
   /children/{id}/sessions:
     post:
       tags:
@@ -1053,7 +1054,8 @@ paths:
       summary: Revoke a device, optionally deleting its usage (role P)
       description: Kills the current and pending token. `delete_usage` defaults to false. With `delete_usage=true` the device's usage rows are
         deleted and auto requests recomputed under the child lock; NO usage_deletion record is written and config_version is NOT bumped (item
-        43).
+        43). With `delete_usage=true` it also writes a `usage.delete` audit event with target_ids {child_id, device_id} next to `device.revoke`,
+        and is announced to all parents.
       security:
       - parentSession: []
       parameters:
@@ -1140,6 +1142,10 @@ paths:
           $ref: '#/components/responses/RateLimited'
         5XX:
           $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D29
+        status: PROPOSED DEFAULT (pending owner)
+        default: Unlisted apps upload as _other in app mode
   /devices/me/config:
     get:
       tags:
@@ -1170,7 +1176,7 @@ paths:
       tags:
       - devices
       operationId: rotateDeviceToken
-      summary: Rotate the device token (role D). Idempotent
+      summary: 'Rotate the device token (role D: agents rotate their own token every 90 days). Idempotent'
       description: 'Idempotent, no Idempotency-Key needed. A retry with the old token before the new one is used returns the SAME body. First
         call with the new token invalidates the old; unused pending token discarded after 30 days. Pending device: `403 device_not_confirmed`.'
       security:
@@ -1286,8 +1292,12 @@ paths:
       - usage
       operationId: deleteChildUsage
       summary: Delete usage in a date range (role P + recent authentication)
-      description: Permanent. Deletes rows for all the child's devices, writes a `usage_deletion` record, bumps config_version, then recomputes
-        auto requests under the child lock (pending ones with tracked(D)=0 are withdrawn). Decided requests and balances unchanged. 204.
+      description: 'Permanent. Deletes rows for all the child''s devices, writes a `usage_deletion` record and bumps config_version, then recomputes
+        auto requests under the child lock (pending ones with tracked(D)=0 are withdrawn). Range: both `from` and `to`, or neither. With a range
+        the record holds those days. With NO range (delete all): from_day = earliest stored day (or today_local if nothing stored), to_day = the
+        later of the latest stored day and today_local (agents still hold today''s running totals), and `deleted_ranges` in config lists exactly
+        these values. Audited as `usage.delete` with target_ids {child_id}; announced to all parents. Decided requests and balances unchanged.
+        204.'
       x-requires-recent-auth: true
       security:
       - parentSession: []
@@ -1357,6 +1367,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UsageSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1382,6 +1394,7 @@ paths:
         id: D4
         status: PROPOSED DEFAULT (pending owner)
         default: Daily total across devices only
+      description: 'Default last 7 days; range over 31 days, from > to or a bad date: `400 bad_request`.'
   /children/me/requests:
     post:
       tags:
@@ -1389,7 +1402,8 @@ paths:
       operationId: createMyRequest
       summary: Create an earn or spend request (role C)
       description: '`earn`: minutes = round half up (exercise_min x earn_ratio); a result of 0 is `400 request_too_small`. `spend` over the balance:
-        `409 insufficient_balance`. Idempotency-Key required (UUID, scoped per child session, 24 h).'
+        `409 insufficient_balance`. Idempotency-Key required (UUID, scoped per child session, 24 h). A replay (same key, same body) returns the
+        stored response with `Idempotent-Replay: true`.'
       x-rate-limit: 30 per hour per child, shared across that child's sessions
       security:
       - childSession: []
@@ -1403,11 +1417,18 @@ paths:
               $ref: '#/components/schemas/ChildRequestCreate'
       responses:
         '201':
-          description: Created (pending)
+          description: Created, pending (narrower ChildRequest type)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Request'
+                $ref: '#/components/schemas/ChildRequest'
+          headers:
+            Idempotent-Replay: &id003
+              description: Present with value `true` when the stored response of an earlier identical request is returned.
+              schema:
+                type: string
+                enum:
+                - 'true'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1567,7 +1588,8 @@ paths:
       - requests
       operationId: createAdjustment
       summary: Adjust a balance directly (role P)
-      description: '`Idempotency-Key` required, scoped per parent. The result is clamped at 0; `applied_delta_min` reports the real change.'
+      description: '`Idempotency-Key` required, scoped per parent. The result is clamped at 0; `applied_delta_min` reports the real change. A
+        replay returns the stored response with `Idempotent-Replay: true`.'
       security:
       - parentSession: []
       parameters:
@@ -1586,6 +1608,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Adjustment'
+          headers:
+            Idempotent-Replay: *id003
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1743,7 +1767,7 @@ paths:
         in: query
         required: false
         description: Exact match
-        schema: &id008
+        schema: &id009
           type: string
           enum:
           - consent.grant
@@ -1919,7 +1943,7 @@ components:
   responses:
     BadRequest:
       description: '`bad_request`, `pairing_failed`, `invite_failed`, `idempotency_key_required`, `idempotency_key_mismatch`, `request_too_small`.
-        Do not retry unchanged.'
+        Do not retry unchanged. `pairing_failed` also covers a malformed pairing code.'
       content:
         application/json:
           schema:
@@ -1997,11 +2021,6 @@ components:
       minLength: 1
       maxLength: 64
       description: IANA zone name
-    Code:
-      type: string
-      pattern: ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz]{4}[- ]?[ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz]{4}$
-      description: 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Responses show `XXXX-XXXX`. Input is normalised by the server (uppercase,
-        dashes and spaces removed), so case, dash and a space are optional.
     CodeIssued:
       type: object
       required:
@@ -2012,6 +2031,7 @@ components:
         code:
           type: string
           pattern: ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$
+          description: Shown as XXXX-XXXX from the alphabet ABCDEFGHJKMNPQRSTUVWXYZ23456789.
         expires_at:
           $ref: '#/components/schemas/Instant'
         child_id:
@@ -2302,13 +2322,13 @@ components:
         - 'on'
         additionalProperties: false
         properties:
-          label: &id003
+          label: &id004
             type: string
             minLength: 1
             maxLength: 40
-          time_zone: &id004
+          time_zone: &id005
             $ref: '#/components/schemas/TimeZone'
-          'on': &id005
+          'on': &id006
             type: boolean
           mode:
             const: weekly
@@ -2334,9 +2354,9 @@ components:
         - 'on'
         additionalProperties: false
         properties:
-          label: *id003
-          time_zone: *id004
-          'on': *id005
+          label: *id004
+          time_zone: *id005
+          'on': *id006
           mode:
             const: every
           every:
@@ -2469,12 +2489,12 @@ components:
           $ref: '#/components/schemas/AgeBand'
         time_zone:
           $ref: '#/components/schemas/TimeZone'
-        low_min: &id006
+        low_min: &id007
           type: integer
           minimum: 0
           maximum: 10080
           default: 30
-        high_min: &id007
+        high_min: &id008
           type: integer
           minimum: 0
           maximum: 10080
@@ -2497,8 +2517,8 @@ components:
           $ref: '#/components/schemas/AgeBand'
         time_zone:
           $ref: '#/components/schemas/TimeZone'
-        low_min: *id006
-        high_min: *id007
+        low_min: *id007
+        high_min: *id008
         usage_detail:
           $ref: '#/components/schemas/UsageDetail'
     Child:
@@ -2663,14 +2683,15 @@ components:
     PairRequest:
       type: object
       required:
-      - code
       - platform
       - agent_version
       - label
       additionalProperties: false
       properties:
         code:
-          $ref: '#/components/schemas/Code'
+          description: 'Deliberately unconstrained here. A wrong, expired, used OR malformed code (missing, not a string, wrong length after normalisation,
+            character outside the alphabet) is always `400 pairing_failed`, never `bad_request`. Shape of a valid code: see CodeIssued (`XXXX-XXXX`;
+            input is normalised: uppercase, dashes and spaces removed).'
         platform:
           $ref: '#/components/schemas/Platform'
         agent_version:
@@ -2684,6 +2705,7 @@ components:
         os_account_hint:
           type: string
           maxLength: 40
+      description: Throttling is checked before the code. The code lookup is uniform and constant-time (spec 2).
     DeviceToken:
       type: string
       pattern: ^dvt_[A-Za-z0-9_-]{43}$
@@ -2842,10 +2864,11 @@ components:
           minLength: 1
           maxLength: 150
           pattern: ^[^/\\\u0000-\u001f\u007f]+$
-          description: 'Category mode: exactly one of the nine category keys; no `label`; no `_other`. App mode: platform app id (1-150 chars,
-            no `/`, `\`, control chars), `_other` reserved for overflow, optional label <= 60. A day that breaks these is rejected `invalid_key`
-            (not a 422). Never-upload keys are dropped silently by the server. Not enforceable in this schema alone.'
-          x-category-keys: &id009
+          description: 'Category mode: exactly one of the nine category keys; no `label`; no `_other`. App mode: either `_other` or an app listed
+            in the catalog for the device''s platform (D29); 1-150 chars, no `/`, `\`, control chars; optional label <= 60; `_other` carries no
+            label and holds the time of unlisted apps plus overflow beyond 149 items. Never-upload apps are dropped entirely. A day that breaks
+            these rules is rejected `invalid_key` (not a 422). Not enforceable in this schema alone.'
+          x-category-keys: &id010
           - games
           - video
           - social
@@ -2865,6 +2888,10 @@ components:
           maximum: 3000
           description: 'Running total for the day on this device, rounded down. At most day_length(D): 1440 normal, 1380 DST spring-forward, 1500
             fall-back, up to 3000 on a zone change.'
+      x-owner-decision:
+        id: D29
+        status: PROPOSED DEFAULT (pending owner)
+        default: 'Drop the app''s identity, not its time: category mode unlisted -> other; app mode unlisted -> _other.'
     UsageDay:
       type: object
       required:
@@ -3135,7 +3162,9 @@ components:
           - spend
         minutes:
           type: integer
-          minimum: 1
+          minimum: 0
+          description: '> 0 for source=child; >= 0 for source=auto_usage, where 0 occurs only on a withdrawn request. Parents see 0-minute requests
+            ("Withdrawn: no tracked time left for <day>").'
         exercise_min:
           type:
           - integer
@@ -3327,7 +3356,7 @@ components:
               - former_parent
             id:
               $ref: '#/components/schemas/Id'
-        action: *id008
+        action: *id009
         target_ids:
           type: object
           additionalProperties: false
@@ -3357,8 +3386,8 @@ components:
         id: D14
         status: PROPOSED DEFAULT (pending owner)
         default: Categories by default. Contents need curation; the contract freezes with the nine categories and no apps.
-      description: 'Closed set of nine category keys. NOTE: research-app-categorisation.md recommends about 8 platform-provided buckets; spec
-        rev 3.1 keeps these nine (README 50).'
+      description: Closed set of nine category keys (D28). Apps absent from `apps` count as `other` in category mode and are reported under `_other`
+        in app mode.
       properties:
         version:
           type: string
@@ -3468,16 +3497,21 @@ components:
           - active
     ChildRequest:
       type: object
+      additionalProperties: false
       required:
       - id
       - type
       - minutes
       - status
       - source
+      - usage_day
+      - note
+      - version
       - created_at
-      additionalProperties: false
-      description: 'Child-facing request: no fields for categories or apps. Auto requests have source auto_usage and no note; rendered "Tracked
-        on all your devices on <day>: 69m".'
+      - decided_at
+      description: 'Narrower child-facing request, used by BOTH POST and GET /children/me/requests. Exactly these fields; nullable ones are always
+        present as null. Never shown to a child: exercise_min, late, auto_checked_at, decision_source, decided_by_parent_id, any category or app
+        data. 0-minute (withdrawn) auto requests are hidden from the child app.'
       properties:
         id:
           $ref: '#/components/schemas/Id'
@@ -3506,6 +3540,9 @@ components:
           - string
           - 'null'
           maxLength: 200
+        version:
+          type: integer
+          minimum: 1
         created_at:
           $ref: '#/components/schemas/Instant'
         decided_at:
@@ -3658,5 +3695,10 @@ components:
       description: Devices exported without tokens or hashes.
     CategoryKey:
       type: string
-      enum: *id009
-      description: Closed category bucket enum. Anything unlisted or unknown is `other`.
+      enum: *id010
+      description: Closed category bucket enum (nine keys, fixed). An unlisted or unclassified app in category mode counts as `other`.
+      x-owner-decision:
+        id: D28
+        status: PROPOSED DEFAULT (pending owner)
+        default: The nine keys are fixed; platform-to-category mapping tables are versioned separately (spec 8). The research doc's "about 8 buckets"
+          was only a suggestion.

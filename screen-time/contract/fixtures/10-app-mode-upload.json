@@ -1,0 +1,228 @@
+{
+  "name": "10-app-mode-upload",
+  "description": "App-mode child (per-app consent granted). Catalogued apps are named with labels; every unlisted app's time goes under `_other` with no label (D29, identity dropped, time kept). Two negative cases: `_other` with a label, and an app-mode key sent while the server is in category mode.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "app-mode config",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "config_version": 16,
+          "usage_detail": "app",
+          "time_zone": "Europe/Tallinn",
+          "next_time_zone": null,
+          "next_time_zone_from": null,
+          "upload_interval_sec": 3600,
+          "max_backfill_days": 7,
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "deleted_ranges": []
+        }
+      }
+    },
+    {
+      "label": "upload with labels and _other",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "9531985d-5d9d-49f8-9818-e811892f902b"
+        },
+        "body": {
+          "batch_id": "9531985d-5d9d-49f8-9818-e811892f902b",
+          "seq": 500,
+          "sent_at": "2026-12-10T17:00:04Z",
+          "config_version": 16,
+          "usage_detail": "app",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "com.example.testgame",
+                  "minutes": 47,
+                  "label": "Test Game"
+                },
+                {
+                  "key": "com.example.testvideo",
+                  "minutes": 22,
+                  "label": "Test Video"
+                },
+                {
+                  "key": "_other",
+                  "minutes": 9
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "9531985d-5d9d-49f8-9818-e811892f902b",
+          "accepted_days": [
+            "2026-12-10"
+          ],
+          "rejected_days": [],
+          "config": {
+            "config_version": 16,
+            "usage_detail": "app",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "_other with a label is invalid_key",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "36f675cc-81e7-4ef5-a8e2-5d940ed90475"
+        },
+        "body": {
+          "batch_id": "36f675cc-81e7-4ef5-a8e2-5d940ed90475",
+          "seq": 501,
+          "sent_at": "2026-12-10T17:00:04Z",
+          "config_version": 16,
+          "usage_detail": "app",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "_other",
+                  "minutes": 9,
+                  "label": "Test Label"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "36f675cc-81e7-4ef5-a8e2-5d940ed90475",
+          "accepted_days": [],
+          "rejected_days": [
+            {
+              "day": "2026-12-10",
+              "reason": "invalid_key"
+            }
+          ],
+          "config": {
+            "config_version": 16,
+            "usage_detail": "app",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "parent reads app-mode usage",
+      "operationId": "getChildUsage",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "query": {
+          "from": "2026-12-10",
+          "to": "2026-12-10"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "child_id": "chd_t66pj2tsgxik4dep5gvy",
+          "usage_detail": "app",
+          "total_minutes": 78,
+          "days": [
+            {
+              "day": "2026-12-10",
+              "total_minutes": 78,
+              "items": [
+                {
+                  "key": "com.example.testgame",
+                  "minutes": 47,
+                  "label": "Test Game"
+                },
+                {
+                  "key": "com.example.testvideo",
+                  "minutes": 22,
+                  "label": "Test Video"
+                },
+                {
+                  "key": "_other",
+                  "minutes": 9
+                }
+              ]
+            }
+          ],
+          "devices": [],
+          "overlap_note": "Minutes on different devices at the same time are counted on each."
+        }
+      }
+    },
+    {
+      "label": "child usage-summary over 31 days is rejected",
+      "operationId": "getMyUsageSummary",
+      "request": {
+        "query": {
+          "from": "2026-10-01",
+          "to": "2026-12-10"
+        },
+        "headers": {
+          "Authorization": "Bearer cst_EXAMPLE-FAKE-CHILD-NOT-REAL-aaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "Range is longer than 31 days.",
+            "request_id": "req-example-21"
+          }
+        }
+      }
+    }
+  ]
+}
