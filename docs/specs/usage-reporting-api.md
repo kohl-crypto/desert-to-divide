@@ -26,7 +26,7 @@ The mockup's rules still apply:
 | Who | What they can do |
 |---|---|
 | Children | Create only `earn` requests (for exercise) and `spend` requests (for screen use). Every request starts as `pending`. |
-| Parents | Approve or deny requests. Adjust a balance directly. Set thresholds, the earning ratio, reminders and notification settings. Add or remove children. |
+| Parents | Approve or deny requests. Adjust a balance directly. Set thresholds, the earning ratio, reminders and notification settings. Add children. Deleting a child needs the owner and a recent sign-in (RA; D5). |
 
 Two balance rules hold throughout:
 - A balance never goes below 0.
@@ -34,7 +34,8 @@ Two balance rules hold throughout:
 
 **Device agents** are a third principal. Each one can only:
 - upload usage for the one child it is paired to;
-- read its own config.
+- read its own config;
+- rotate its own token.
 
 **Out of scope for v1:**
 - usage agents for iOS and iPadOS (assumption A2). The parent app may still run on iPhone, which is why `apns` push tokens are accepted (item 44).
