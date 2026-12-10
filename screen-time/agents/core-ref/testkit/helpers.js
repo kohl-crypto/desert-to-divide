@@ -3,7 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Agent } from '../src/agent.js';
-import { MemoryStore } from '../src/store.js';
+import { MemoryStore, MemoryTokenStore } from '../src/store.js';
 import { NetworkError } from '../src/uploader.js';
 import { makeZones } from '../src/time.js';
 
@@ -29,9 +29,9 @@ export class Clock {
 export const zonesTallinn = () => makeZones({ time_zone: 'Europe/Tallinn' });
 
 export const CAT = ['games', 'video', 'social', 'communication', 'browser', 'education', 'creativity', 'productivity', 'other'];
-export function catalogs({ apps = {}, never = [], platform = 'android', catVersion = '2026-12-01', neverVersion = '2026-12-01' } = {}) {
+export function catalogs({ apps = {}, never = ['org.example.helpline'], platform = 'android', labels = null, catVersion = '2026-12-01', neverVersion = '2026-12-01' } = {}) {
   return {
-    categories: { version: catVersion, categories: CAT, apps: { android: {}, windows: {}, macos: {}, [platform]: apps } },
+    categories: { version: catVersion, categories: CAT, apps: { android: {}, windows: {}, macos: {}, [platform]: apps }, ...(labels ? { labels: { [platform]: labels } } : {}) },
     neverUpload: { version: neverVersion, apps: { android: [], windows: [], macos: [], [platform]: never } },
   };
 }
@@ -48,14 +48,15 @@ export const counters = (days) => ({
 });
 
 /** Build an Agent that is already paired and active (state seeded through the store). */
-export function activeAgent({ clock, uploader, platform = 'android', token = TOKEN1, config = CONFIG12, seq = 0, days = {}, apps = {}, cats = catalogs({ platform }), uuid, random = () => 0.5, store = new MemoryStore(), extra = {} } = {}) {
+export function activeAgent({ clock, uploader, platform = 'android', token = TOKEN1, config = CONFIG12, seq = 0, days = {}, apps = {}, cats = catalogs({ platform }), uuid, random = () => 0.5, store = new MemoryStore(), tokenStore = new MemoryTokenStore(), extra = {} } = {}) {
   const c = counters(days);
   c.apps = apps;
   store.save({
-    status: 'active', deviceId: 'dev_x', token, nextToken: null, tokenIssuedAt: clock.now(), config, seq, pending: null, acked: {},
-    lastBuildAt: null, configPollAt: 0, rotateRetryAt: 0, catalogRetryAt: 0, catalogs: cats, log: [], counters: c, ...extra,
+    status: 'active', deviceId: 'dev_x', tokenIssuedAt: clock.now(), config, seq, pending: null, acked: {},
+    lastBuildAt: null, configPollAt: 0, configCheckedAt: null, rotateRetryAt: 0, catalogRetryAt: 0, catalogs: cats, log: [], counters: c, ...extra,
   });
-  return new Agent({ platform, agentVersion: '1.0.0', clock, store, uploader, mapping: mapping(platform), uuid, random, env: 'dev', consent: { method: 'stub_dev' } });
+  tokenStore.set({ token, nextToken: extra.nextToken ?? null });
+  return new Agent({ platform, agentVersion: '1.0.0', clock, store, tokenStore, uploader, mapping: mapping(platform), uuid, random, env: 'dev', acknowledgeNotRealChild: true, consent: { method: 'stub_dev' } });
 }
 
 export const OPS = { pairDevice: ['POST', '/devices/pair'], getDeviceConfig: ['GET', '/devices/me/config'], uploadUsageBatch: ['POST', '/devices/me/usage-batches'], rotateDeviceToken: ['POST', '/devices/me/rotate-token'], getCategoriesCatalog: ['GET', '/catalog/categories'], getNeverUploadCatalog: ['GET', '/catalog/never-upload'] };
@@ -87,3 +88,6 @@ export class FixtureServer {
   async getNeverUpload() { return this._take('getNeverUploadCatalog', {}); }
   done() { assert.equal(this.queue.length, 0, `agent did not make ${this.queue.length} expected request(s): ${this.queue.map((q) => q.step.label).join('; ')}`); }
 }
+
+/** A fixture-shaped getDeviceConfig step (the agent reads config before every build and send; GAP-5). */
+export const cfgStep = (token, cfg, label = 'config before build') => ({ label, operationId: 'getDeviceConfig', request: { headers: { Authorization: `Bearer ${token}` } }, response: { status: 200, body: cfg } });

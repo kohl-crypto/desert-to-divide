@@ -82,3 +82,9 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
 - **Decisions taken as proposed defaults (pending owner):** poll config before each build; labels come only from the catalog.
 - **Owner decision needed:** Android has no idle or lock rule (GAP-2), so the Kotlin port cannot follow the spec yet.
 - **Next:** fix pass on core-ref (builder), then native ports.
+
+## 2026-12-10: core-ref v0.1.1 fix pass verified
+- Builder applied all privacy (P1-P6) and design (D1-D5) fixes: apps pruned with days; config read before each build; fail closed until a non-empty never-upload list is fetched; production is the default env, dev needs an acknowledgement flag and only localhost or `*.example.invalid`; JSON file mode 0600 and no token (a `tokenStore` seam); labels only from the catalog; rotation no longer discards a pending batch; clock-backwards and malformed Retry-After guarded. README port list rewritten (13 items).
+- **Orchestrator verification:** `node --test` 84 tests, 81 pass, 0 fail, 3 skipped. Re-ran one mutation myself (never-upload filter disabled on a scratch copy): 3 tests now fail, where before the fix none did.
+- **New gaps (17 total):** no production consent method (GAP-15); an empty never-upload list blocks collection (GAP-16); the narrow batch-discard exception needs owner sign-off (GAP-17); the frozen catalog has no label field, so app-mode items carry no label until the owner extends it.
+- **Blocked on owner:** Android idle/lock rule (GAP-2), consent method, never-upload list contents.

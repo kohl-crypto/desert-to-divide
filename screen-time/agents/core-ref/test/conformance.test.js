@@ -10,7 +10,7 @@ import path from 'node:path';
 import { FakeUploader } from '../src/fake-uploader.js';
 import { Agent } from '../src/agent.js';
 import { MemoryStore } from '../src/store.js';
-import { Clock, FixtureServer, OPS, CONTRACT, fixture, mapping, catalogs, activeAgent, CONFIG12, TOKEN1, TOKEN2, MIN, HOUR } from '../testkit/helpers.js';
+import { Clock, FixtureServer, OPS, CONTRACT, fixture, mapping, catalogs, activeAgent, cfgStep, CONFIG12, TOKEN1, TOKEN2, MIN, HOUR } from '../testkit/helpers.js';
 
 const FILES = fs.readdirSync(path.join(CONTRACT, 'fixtures')).filter((f) => /^\d\d-.*\.json$/.test(f)).sort();
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -102,6 +102,7 @@ const NOW10 = '2026-12-10T17:00:04Z';
 /** Put a fixture request into the agent's queue exactly as a restart would find it. */
 function prime(agent, body) {
   agent.s.seq = body.seq;
+  agent.s.configCheckedAt = agent.clock.now(); // config was just read (GAP-5), so only the send is expected
   agent.s.pending = { batch: clone(body), hashes: sentHash(body), attempts: 0, nextAttemptAt: 0 };
 }
 const withServer = (agent, steps) => { const s = new FixtureServer(steps); agent.uploader = s; return s; };
@@ -111,7 +112,7 @@ test('B. 01 pair: no collection or upload while pending (403 polls); the next 5-
   const [, pairStep, pendingCfg, , , , , confirmedCfg, wrongCode, throttled, malformed] = fx.steps;
   const clock = new Clock(iso0('2026-12-09T09:00:30Z'));
   const server = new FixtureServer([pairStep, pendingCfg]);
-  const agent = new Agent({ platform: 'windows', agentVersion: '1.0.0', clock, store: new MemoryStore(), uploader: server, mapping: mapping('windows'), env: 'dev', consent: { method: 'stub_dev' }, bundledCatalogs: catalogs({ platform: 'windows' }) });
+  const agent = new Agent({ platform: 'windows', agentVersion: '1.0.0', clock, store: new MemoryStore(), uploader: server, mapping: mapping('windows'), env: 'dev', acknowledgeNotRealChild: true, consent: { method: 'stub_dev' }, bundledCatalogs: catalogs({ platform: 'windows' }) });
   await agent.pair({ code: 'k7qm3xrp', label: 'Test Family PC', osAccountHint: 'testchilda' });
   await agent.tick(); server.done();
   agent.foreground({ id: 'game.exe' }); agent.input(); clock.advance(MIN); agent.input();
@@ -122,7 +123,7 @@ test('B. 01 pair: no collection or upload while pending (403 polls); the next 5-
   assert.equal(agent.status, 'active');
   assert.deepEqual(agent.s.config, confirmedCfg.response.body);
   // failure paths use fresh agents
-  const mk = (step) => new Agent({ platform: 'windows', agentVersion: '1.0.0', clock, store: new MemoryStore(), uploader: new FixtureServer([step]), mapping: mapping('windows'), env: 'dev', consent: { method: 'stub_dev' } });
+  const mk = (step) => new Agent({ platform: 'windows', agentVersion: '1.0.0', clock, store: new MemoryStore(), uploader: new FixtureServer([step]), mapping: mapping('windows'), env: 'dev', acknowledgeNotRealChild: true, consent: { method: 'stub_dev' } });
   assert.deepEqual(await mk(wrongCode).pair({ code: 'ZZZZ-ZZZZ', label: 'Test Family PC' }), { ok: false, error: 'pairing_failed' });
   assert.deepEqual(await mk(throttled).pair({ code: 'ZZZZ-ZZZY', label: 'Test Family PC' }), { ok: false, error: 'rate_limited', retryAfterSec: 3600 });
   assert.deepEqual(await mk(malformed).pair({ code: 12345, label: 'Test Family PC' }), { ok: false, error: 'pairing_failed' });
@@ -160,7 +161,7 @@ test('B. 03 offline replay: the agent builds the fixture batch, resends the IDEN
   const [first, replay, conflict, , , next, limited] = fixture('03-offline-replay.json').steps;
   const clock = new Clock(iso0(NOW9));
   const agent = activeAgent({ clock, uploader: {}, cats: GT, seq: 299, days: { '2026-12-09': { 'com.g': 47, 'com.v': 22 } }, uuid: uuids('1299095a-4167-4d56-95c1-011c4ffe38bb', '1d80e231-cdb3-41ca-b11b-d3f5c045fde3'), random: () => 0 });
-  let server = withServer(agent, [{ step: first, lose: true }]);
+  let server = withServer(agent, [cfgStep(TOKEN1, CONFIG12), { step: first, lose: true }]);
   await agent.tick(); server.done(); // request equals the fixture request; the response is lost
   assert.ok(agent.s.pending, 'queued for retry');
   server = withServer(agent, [replay]);
@@ -174,7 +175,7 @@ test('B. 03 offline replay: the agent builds the fixture batch, resends the IDEN
   const expected = clone(next);
   const sentAt = '2026-12-10T10:00:04Z';
   expected.request.body.sent_at = sentAt; // the fixture's sent_at (12-09 17:00Z) predates its own 12-10 day; see GAPS.md GAP-6
-  server = withServer(agent, [expected]);
+  server = withServer(agent, [cfgStep(TOKEN1, replay.response.body.config), expected]);
   await agent.tick(); server.done();
   assert.equal(agent.s.pending, null);
   assert.deepEqual(Object.keys(agent.s.acked), ['2026-12-09', '2026-12-10']);
@@ -235,7 +236,7 @@ test('B. 09 deleted ranges: a `deleted` day is wiped locally; a stale upload ado
   assert.deepEqual(Object.keys(a.s.acked), ['2026-12-10']);
   // stale: the agent builds the fixture request itself from its counters
   const b = activeAgent({ clock, uploader: {}, cats: GT, seq: 400, days: { '2026-12-10': { 'com.v': 12 } }, config: { ...CONFIG12, config_version: 14 }, uuid: uuids('d23f0824-128b-4f33-8c5c-7fd0a6a3a450') });
-  server = withServer(b, [stale]);
+  server = withServer(b, [cfgStep(TOKEN1, { ...CONFIG12, config_version: 14 }, 'config read just before the parent deleted usage'), stale]);
   await b.tick(); server.done();
   assert.equal(b.s.config.config_version, 15);
   assert.deepEqual(b.s.config.deleted_ranges, stale.response.body.config.deleted_ranges);
@@ -246,15 +247,14 @@ test('B. 09 deleted ranges: a `deleted` day is wiped locally; a stale upload ado
 test('B. 10 app mode: the agent builds the fixture upload (named catalogued apps with labels, one _other, never-upload dropped); `_other` with a label is a dropped day', async () => {
   const [, upload, bad] = fixture('10-app-mode-upload.json').steps;
   const cfg = fixture('10-app-mode-upload.json').steps[0].response.body;
-  const cats = catalogs({ apps: { 'com.example.testgame': 'games', 'com.example.testvideo': 'video' }, never: ['org.example.helpline'] });
+  const cats = catalogs({ apps: { 'com.example.testgame': 'games', 'com.example.testvideo': 'video' }, never: ['org.example.helpline'], labels: { 'com.example.testgame': 'Test Game', 'com.example.testvideo': 'Test Video' } });
   const clock = new Clock(iso0(NOW10));
   const agent = activeAgent({
     clock, uploader: {}, cats, config: cfg, seq: 499, uuid: uuids('9531985d-5d9d-49f8-9818-e811892f902b'),
     days: { '2026-12-10': { 'com.example.testgame': 47, 'com.example.testvideo': 22, 'com.unlisted.a': 5, 'com.unlisted.b': 4, 'org.example.helpline': 30 } },
-    apps: { 'com.example.testgame': { label: 'Test Game' }, 'com.example.testvideo': { label: 'Test Video' }, 'com.unlisted.a': { label: 'Secret A' }, 'com.unlisted.b': { label: 'Secret B' } },
+    apps: { 'com.example.testgame': {}, 'com.example.testvideo': {}, 'com.unlisted.a': {}, 'com.unlisted.b': {} },
   });
-  agent.sampler.setNeverUpload((id) => id === 'org.example.helpline');
-  let server = withServer(agent, [upload]);
+  let server = withServer(agent, [cfgStep(TOKEN1, cfg), upload]);
   await agent.tick(); server.done();
   assert.deepEqual(Object.keys(agent.s.acked), ['2026-12-10']);
   const a2 = activeAgent({ clock, uploader: {}, cats, config: cfg, days: { '2026-12-10': { 'com.x': 9 } } });

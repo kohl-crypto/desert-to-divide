@@ -25,11 +25,14 @@ test('category mode: catalog wins, then OS hint through the mapping table, unlis
   assert.equal(k('com.unknown', undefined), 'other');
 });
 
-test('app mode: listed apps are named (with label), unlisted apps become _other with no label (D29)', () => {
-  const c = ctx('android', { apps: { 'com.example.testgame': 'games' } });
-  assert.deepEqual(classifyApp({ ...c, mode: 'app', appId: 'com.example.testgame', label: 'Test Game', osCategory: 'GAME' }), { key: 'com.example.testgame', label: 'Test Game' });
-  assert.deepEqual(classifyApp({ ...c, mode: 'app', appId: 'com.unlisted', label: 'Secret Diary', osCategory: 'GAME' }), { key: '_other' });
-  assert.equal(classifyApp({ ...c, mode: 'app', appId: 'com.example.testgame', label: 'x'.repeat(100) }).label.length, 60);
+test('app mode: listed apps are named, unlisted apps become _other with no label (D29); labels come from the catalog ONLY (P6)', () => {
+  const c = ctx('android', { apps: { 'com.example.testgame': 'games', 'com.example.nolabel': 'games' } });
+  const withLabels = { ...c, catalog: { ...c.catalog, labels: { android: { 'com.example.testgame': 'Test Game', 'com.long': 'x'.repeat(100) } } } };
+  assert.deepEqual(classifyApp({ ...withLabels, mode: 'app', appId: 'com.example.testgame', label: 'Window Title: Private', osCategory: 'GAME' }), { key: 'com.example.testgame', label: 'Test Game' }, 'host label ignored');
+  assert.deepEqual(classifyApp({ ...withLabels, mode: 'app', appId: 'com.example.nolabel', label: 'Host Label' }), { key: 'com.example.nolabel' }, 'no catalog label: no label');
+  assert.deepEqual(classifyApp({ ...withLabels, mode: 'app', appId: 'com.unlisted', label: 'Secret Diary', osCategory: 'GAME' }), { key: '_other' });
+  const long = { ...withLabels, catalog: { ...withLabels.catalog, apps: { ...withLabels.catalog.apps, android: { 'com.long': 'games' } } } };
+  assert.equal(classifyApp({ ...long, mode: 'app', appId: 'com.long' }).label.length, 60);
 });
 
 test('windows ids are lowercase executable names without the path; mapping is other', () => {

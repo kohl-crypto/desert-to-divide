@@ -24,7 +24,7 @@ export class Sampler {
     this.isNeverUpload = isNeverUpload;
     this.idleMs = idleMs;
     this.days = {}; // day -> appId -> ms
-    this.apps = {}; // appId -> { label, osCategory }
+    this.apps = {}; // appId -> { osCategory }; pruned to apps present in `days` (P1). Host labels are never stored (P6).
     this.collecting = false;
     this.locked = false;
     this.asleep = false;
@@ -55,13 +55,16 @@ export class Sampler {
       const day = this.zones.localDate(t);
       const d = (this.days[day] ||= {});
       d[this.app] = (d[this.app] || 0) + (stop - t);
-      this.apps[this.app] = { label: this.curMeta?.label ?? this.apps[this.app]?.label ?? null, osCategory: this.curMeta?.osCategory ?? this.apps[this.app]?.osCategory ?? null };
+      this.apps[this.app] = { osCategory: this.curMeta?.osCategory ?? this.apps[this.app]?.osCategory ?? null };
       t = stop;
     }
   }
 
   /** Begin collecting (device confirmed). Nothing before this instant is ever credited. */
-  start(ts) { this.advance(ts); this.collecting = true; this.lastInput = ts; }
+  start(ts) {
+    this.advance(ts); this.collecting = true; this.lastInput = ts;
+    if (this.app !== null && this.isNeverUpload(this.app)) this.app = null; // the list may have grown while stopped
+  }
   stop(ts) { this.advance(ts); this.collecting = false; }
 
   /** A new foreground app. app = { id, label?, osCategory? } or null (e.g. desktop with no tracked window). */
@@ -69,7 +72,7 @@ export class Sampler {
     this.advance(ts);
     if (!app || this.isNeverUpload(app.id)) { this.app = null; this.curMeta = null; return; }
     this.app = app.id;
-    this.curMeta = { label: app.label ?? null, osCategory: app.osCategory ?? null }; // registered only when time is credited
+    this.curMeta = { osCategory: app.osCategory ?? null }; // registered only when time is credited
 
   }
   input(ts) { this.advance(ts); this.lastInput = ts; }
@@ -80,17 +83,30 @@ export class Sampler {
   tick(ts) { this.advance(ts); }
 
   /** Forget a day (rejected out_of_window/deleted, or a deleted range). */
-  wipeDay(day) { delete this.days[day]; }
+  wipeDay(day) { delete this.days[day]; this._pruneApps(); }
+  /** P1: keep app metadata only for apps that still have time in a retained day. */
+  _pruneApps() {
+    const live = new Set();
+    for (const d of Object.values(this.days)) for (const id of Object.keys(d)) live.add(id);
+    for (const id of Object.keys(this.apps)) if (!live.has(id)) delete this.apps[id];
+  }
   /** Drop every counter for apps the predicate flags (never-upload list update). */
   dropApps(pred) {
     for (const d of Object.values(this.days)) for (const id of Object.keys(d)) if (pred(id)) delete d[id];
-    for (const id of Object.keys(this.apps)) if (pred(id)) delete this.apps[id];
+    this._pruneApps();
     if (this.app !== null && pred(this.app)) this.app = null;
   }
   /** Keep only the given dates (today plus the 7 previous days). */
-  keepDays(keep) { for (const day of Object.keys(this.days)) if (!keep.includes(day)) delete this.days[day]; }
-  wipeAll() { this.days = {}; this.apps = {}; this.app = null; this.lastInput = null; this.cursor = null; this.collecting = false; }
+  keepDays(keep) {
+    for (const day of Object.keys(this.days)) if (!keep.includes(day)) delete this.days[day];
+    this._pruneApps();
+  }
+  wipeAll() { this.days = {}; this.apps = {}; this.locked = false; this.asleep = false; this.app = null; this.lastInput = null; this.cursor = null; this.collecting = false; }
 
-  toJSON() { return { days: this.days, apps: this.apps }; }
-  load(j) { this.days = j?.days ? structuredClone(j.days) : {}; this.apps = j?.apps ? structuredClone(j.apps) : {}; }
+  /** D5: lock/sleep state is persisted so a restart while locked does not start counting. */
+  toJSON() { return { days: this.days, apps: this.apps, locked: this.locked, asleep: this.asleep }; }
+  load(j) {
+    this.days = j?.days ? structuredClone(j.days) : {}; this.apps = j?.apps ? structuredClone(j.apps) : {};
+    this.locked = j?.locked === true; this.asleep = j?.asleep === true;
+  }
 }

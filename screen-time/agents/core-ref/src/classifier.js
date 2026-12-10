@@ -24,14 +24,16 @@ export function isNeverUpload(platform, appId, neverUpload) {
  *  - category mode: catalog entry, else OS hint via mapping table (only if it maps to one of the nine), else 'other'
  *  - app mode: the app id if listed in the catalog for the platform, else '_other' (no label)
  */
-export function classifyApp({ platform, mode, appId, label, osCategory, catalog, neverUpload, mapping }) {
+export function classifyApp({ platform, mode, appId, osCategory, catalog, neverUpload, mapping }) {
   const id = normalizeAppId(platform, appId);
   if (isNeverUpload(platform, id, neverUpload)) return { drop: true };
   const listed = catalog?.apps?.[platform] ?? {};
   if (mode === 'app') {
     if (Object.hasOwn(listed, id)) {
       const out = { key: id };
-      if (label) out.label = String(label).slice(0, 60);
+      // P6/GAP-7: a label comes ONLY from the catalog (never from host-supplied strings or window titles).
+      const label = catalog?.labels?.[platform]?.[id];
+      if (typeof label === 'string' && label) out.label = label.slice(0, 60);
       return out;
     }
     return { key: OTHER_APP };
@@ -46,14 +48,14 @@ export function classifyApp({ platform, mode, appId, label, osCategory, catalog,
  * Classify a day of local counters. Re-run on every build so a catalog / never-upload update rebuilds the day
  * from local counters (spec 1 "Local data on the agent").
  * @param {Object<string,number>} dayMs appId -> ms
- * @param {Object<string,{label,osCategory}>} apps
+ * @param {Object<string,{osCategory}>} apps
  * @returns {Map<string,{ms:number,label?:string}>} key -> total ms (never-upload apps absent)
  */
 export function classifyDay(dayMs, apps, ctx) {
   const out = new Map();
   for (const [appId, ms] of Object.entries(dayMs)) {
     const meta = apps[appId] || {};
-    const r = classifyApp({ ...ctx, appId, label: meta.label, osCategory: meta.osCategory });
+    const r = classifyApp({ ...ctx, appId, osCategory: meta.osCategory });
     if (r.drop) continue;
     const cur = out.get(r.key) || { ms: 0 };
     cur.ms += ms;

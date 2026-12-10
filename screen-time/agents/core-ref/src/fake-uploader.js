@@ -31,7 +31,7 @@ export class FakeUploader {
       ...o.config,
     };
     this.categories = o.categories ?? { version: this._config.catalog_version, categories: CATEGORY_KEYS, apps: { android: {}, windows: {}, macos: {} } };
-    this.neverUploadCatalog = o.neverUpload ?? { version: this._config.never_upload_version, apps: { android: [], windows: [], macos: [] } };
+    this.neverUploadCatalog = o.neverUpload ?? { version: this._config.never_upload_version, apps: { android: ['org.example.helpline'], windows: ['helpline.exe'], macos: ['org.example.helpline'] } };
     this.limits = { pairFailuresPerHour: 10, uploadPerHour: 30, configPerHour: 20, rotatePerDay: 10, ...o.limits };
     this.devices = new Map(); // id -> device
     this.tokens = new Map(); // token -> { id, kind: 'active'|'pending' }
@@ -82,6 +82,8 @@ export class FakeUploader {
   }
   /** Force the next response(s): a function(operationId) result or a response object, consumed in order. */
   failNext(...responses) { this.forced.push(...responses); }
+  /** Like failNext but only for one operationId (e.g. 'uploadUsageBatch'), so config reads before a build are unaffected. */
+  failNextFor(op, ...responses) { this.forced.push(...responses.map((__res) => ({ __op: op, __res }))); }
   /** Stored totals for assertions: day -> key -> minutes. */
   usageTotals(deviceId) {
     const out = {};
@@ -96,7 +98,12 @@ export class FakeUploader {
     return { ...clone(this._config), deleted_ranges: this._config.deleted_ranges.filter((r) => r.to >= cutoff) };
   }
   _rec(operationId, method, path, headers, body) { this.log.push({ operationId, method, path, headers: clone(headers ?? {}), body: clone(body) }); }
-  _force() { return this.forced.length ? this.forced.shift() : null; }
+  _force(op) {
+    const i = this.forced.findIndex((f) => !f.__op || f.__op === op);
+    if (i < 0) return null;
+    const f = this.forced.splice(i, 1)[0];
+    return f.__res ?? f;
+  }
   _hit(bucket, limit, windowMs) {
     const now = this.clock.now();
     const arr = (this.hits.get(bucket) ?? []).filter((t) => now - t < windowMs);
@@ -123,7 +130,7 @@ export class FakeUploader {
   // ----- endpoints -----
   async pair(body) {
     this._rec('pairDevice', 'POST', '/devices/pair', {}, body);
-    const f = this._force(); if (f) return f;
+    const f = this._force('pairDevice'); if (f) return f;
     const now = this.clock.now();
     this.pairFailures = this.pairFailures.filter((t) => now - t < H);
     if (this.pairFailures.length >= this.limits.pairFailuresPerHour) return this._limited(3600, 'Too many attempts.'); // before the code is looked at
@@ -140,7 +147,7 @@ export class FakeUploader {
 
   async getConfig(token) {
     this._rec('getDeviceConfig', 'GET', '/devices/me/config', { Authorization: `Bearer ${token}` });
-    const f = this._force(); if (f) return f;
+    const f = this._force('getDeviceConfig'); if (f) return f;
     const a = this._auth(token); if (a.res) return a.res;
     const ra = this._hit(`cfg|${a.dev.id}`, this.limits.configPerHour, H); if (ra) return this._limited(ra, 'Config poll limit reached.');
     if (a.dev.status === 'pending_confirm') return err(403, 'device_not_confirmed', 'Device is waiting for a parent to confirm it.');
@@ -149,7 +156,7 @@ export class FakeUploader {
 
   async rotateToken(token) {
     this._rec('rotateDeviceToken', 'POST', '/devices/me/rotate-token', { Authorization: `Bearer ${token}` });
-    const f = this._force(); if (f) return f;
+    const f = this._force('rotateDeviceToken'); if (f) return f;
     const a = this._auth(token); if (a.res) return a.res;
     const dev = a.dev;
     if (dev.status === 'pending_confirm') return err(403, 'device_not_confirmed', 'Device is waiting for a parent to confirm it.');
@@ -162,14 +169,14 @@ export class FakeUploader {
     return { status: 200, headers: {}, body: { device_token: dev.pendingToken, rotated_at: dev.pendingRotatedAt } };
   }
 
-  async getCategories() { this._rec('getCategoriesCatalog', 'GET', '/catalog/categories'); return this._force() ?? { status: 200, headers: {}, body: clone(this.categories) }; }
-  async getNeverUpload() { this._rec('getNeverUploadCatalog', 'GET', '/catalog/never-upload'); return this._force() ?? { status: 200, headers: {}, body: clone(this.neverUploadCatalog) }; }
+  async getCategories() { this._rec('getCategoriesCatalog', 'GET', '/catalog/categories'); return this._force('getCategoriesCatalog') ?? { status: 200, headers: {}, body: clone(this.categories) }; }
+  async getNeverUpload() { this._rec('getNeverUploadCatalog', 'GET', '/catalog/never-upload'); return this._force('getNeverUploadCatalog') ?? { status: 200, headers: {}, body: clone(this.neverUploadCatalog) }; }
 
   async upload(token, key, body) {
     const headers = { Authorization: `Bearer ${token}` };
     if (key !== undefined && key !== null) headers['Idempotency-Key'] = key;
     this._rec('uploadUsageBatch', 'POST', '/devices/me/usage-batches', headers, body);
-    const f = this._force(); if (f) return f;
+    const f = this._force('uploadUsageBatch'); if (f) return f;
     // 1. auth and device status
     const a = this._auth(token); if (a.res) return a.res;
     const dev = a.dev;

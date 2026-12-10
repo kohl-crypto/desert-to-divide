@@ -1,10 +1,18 @@
 // Local store: one JSON document holding agent state, the pending batch and the 8-date counters.
 // Interface (all synchronous in the reference; native ports may be async):
 //   load()  -> state object or null      save(state)  -> void      wipe() -> void (401: delete EVERYTHING)
-// NOTE: the reference keeps the device token in this document for testability. Native ports MUST keep it in
-// the platform secret store instead (Android Keystore file, Windows DPAPI/Credential Manager, macOS Keychain; spec 2).
+// The device token is NOT stored here (P5). Ports supply a TokenStore: get() -> {token,nextToken}|null, set({token,nextToken}),
+// clear(). It MUST be the platform secret store (Android Keystore file, Windows DPAPI/Credential Manager, macOS Keychain; spec 2).
+// MemoryTokenStore below is for tests and holds the token in process memory only.
 import fs from 'node:fs';
 import path from 'node:path';
+
+export class MemoryTokenStore {
+  constructor() { this.v = null; }
+  get() { return this.v === null ? null : { ...this.v }; }
+  set(v) { this.v = { token: v.token ?? null, nextToken: v.nextToken ?? null }; }
+  clear() { this.v = null; }
+}
 
 export class MemoryStore {
   constructor() { this.doc = null; }
@@ -20,9 +28,10 @@ export class JsonFileStore {
     catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   }
   save(state) {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state)); // seq must be on disk before a send (spec 5): write, then rename
+    fs.rmSync(tmp, { force: true });
+    fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 }); // owner-only (P5) // seq must be on disk before a send (spec 5): write, then rename
     fs.renameSync(tmp, this.file);
   }
   wipe() {

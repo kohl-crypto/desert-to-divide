@@ -11,6 +11,7 @@ export const MIN_INTERVAL_SEC = 3600;
 /** At most one new batch per max(upload_interval_sec, 3600 s) AND never two in the same clock hour. */
 export function canBuildNow(nowMs, lastBuildAtMs, uploadIntervalSec) {
   if (lastBuildAtMs == null) return true;
+  if (nowMs < lastBuildAtMs) return false; // clock went backwards: the agent re-anchors lastBuildAt (D2)
   const interval = Math.max(uploadIntervalSec || 0, MIN_INTERVAL_SEC) * 1000;
   if (nowMs - lastBuildAtMs < interval) return false;
   return Math.floor(nowMs / 3600000) !== Math.floor(lastBuildAtMs / 3600000);

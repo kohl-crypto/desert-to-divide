@@ -20,3 +20,4 @@ date,project,chunk,agent,kind,duration_s,tokens,outcome,rework,notes
 2026-12-10,screen-time,core-ref,builder,build,685,238020,"reference agent: 72 tests, 69 pass, 0 fail, 3 skipped (verified by orchestrator)",0,"36 tool uses; 14 spec gaps in GAPS.md"
 2026-12-10,screen-time,core-ref,privacy-reviewer,review,71,61175,"ok for fake-data dev; fix 3 items before native ports (6 findings)",0,"read src/ data paths"
 2026-12-10,screen-time,core-ref,reviewer,review,94,64933,"fix first; 5 bugs, 4 mutations survived, README gaps",0,"ran 6 mutations on a scratch copy"
+2026-12-10,screen-time,core-ref,builder,build,359,299141,"core-ref v0.1.1 fix pass: 84 tests, 81 pass, 0 fail, 3 skipped; 18 mutations caught (orchestrator re-ran 1: 3 tests fail)",1,"resumed run; reviewers had found 4 surviving mutations"

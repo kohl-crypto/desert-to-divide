@@ -3,23 +3,36 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Agent, BACKOFF_MAX_S } from '../src/agent.js';
+import { Agent, BACKOFF_MAX_S, retryAfterMs } from '../src/agent.js';
 import { FakeUploader } from '../src/fake-uploader.js';
-import { MemoryStore, JsonFileStore } from '../src/store.js';
+import { MemoryStore, JsonFileStore, MemoryTokenStore } from '../src/store.js';
+import { assertBaseUrlAllowed, HttpUploader } from '../src/uploader.js';
 import { NetworkError } from '../src/uploader.js';
 import { Clock, mapping, catalogs, activeAgent, CONFIG12, MIN, HOUR, T0 } from '../testkit/helpers.js';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const GAME = { id: 'com.example.testgame', label: 'Test Game', osCategory: 'GAME' };
-const cats = catalogs({ apps: { 'com.example.testgame': 'games' }, never: ['org.example.helpline'] });
+const cats = catalogs({ apps: { 'com.example.testgame': 'games' }, never: ['org.example.helpline'], labels: { 'com.example.testgame': 'Test Game' } });
 
-function world({ store = new MemoryStore(), detail = 'category', random = () => 0.5 } = {}) {
+function world({ store = new MemoryStore(), detail = 'category', random = () => 0.5, cat = cats } = {}) {
   const clock = new Clock();
-  const fake = new FakeUploader(clock, { config: { usage_detail: detail }, categories: cats.categories, neverUpload: cats.neverUpload });
-  const agent = new Agent({ platform: 'android', agentVersion: '1.0.0', clock, store, uploader: fake, mapping: mapping('android'), uuid, random, env: 'dev', consent: { method: 'stub_dev' }, bundledCatalogs: cats });
-  return { clock, fake, agent, store };
+  const fake = new FakeUploader(clock, { config: { usage_detail: detail }, categories: cat.categories, neverUpload: cat.neverUpload });
+  const tokenStore = new MemoryTokenStore();
+  const agent = new Agent({ platform: 'android', agentVersion: '1.0.0', clock, store, tokenStore, uploader: fake, mapping: mapping('android'), uuid, random, env: 'dev', acknowledgeNotRealChild: true, consent: { method: 'stub_dev' }, bundledCatalogs: cat });
+  return { clock, fake, agent, store, tokenStore };
 }
+/** pair + confirm + first poll: the agent is active */
+async function activate(w) {
+  w.fake.issueCode('K7QM-3XRP');
+  await w.agent.pair({ code: 'K7QM3XRP', label: 'Test Phone' });
+  const dev = [...w.fake.devices.keys()][0];
+  w.fake.confirm(dev);
+  await w.agent.tick();
+  return dev;
+}
+const uploads = (w) => w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch');
+const stub503 = { status: 503, headers: {}, body: { error: { code: 'unavailable', message: 'x', request_id: 'r' } } };
 /** user is active in `app` for `minutes` (input every minute) */
 function use(w, app, minutes) {
   w.agent.foreground(app);
@@ -27,12 +40,28 @@ function use(w, app, minutes) {
   w.agent.input();
 }
 
-test('stub_dev consent is required and refused in production', async () => {
+test('consent gate and dev guard: production refuses stub_dev; dev needs the not-a-real-child acknowledgement; default env is production', async () => {
   const clock = new Clock();
   const fake = new FakeUploader(clock);
   const mk = (o) => new Agent({ platform: 'android', agentVersion: '1.0.0', clock, store: new MemoryStore(), uploader: fake, mapping: mapping('android'), ...o });
   await assert.rejects(mk({ env: 'production', consent: { method: 'stub_dev' } }).pair({ code: 'x', label: 'x' }), /production/);
-  await assert.rejects(mk({ env: 'dev' }).pair({ code: 'x', label: 'x' }), /consent/);
+  await assert.rejects(mk({ consent: { method: 'stub_dev' }, acknowledgeNotRealChild: true }).pair({ code: 'x', label: 'x' }), /production/, 'env defaults to production');
+  await assert.rejects(mk({ env: 'dev', consent: { method: 'stub_dev' } }).pair({ code: 'x', label: 'x' }), /acknowledgeNotRealChild/);
+  await assert.rejects(mk({ env: 'dev', acknowledgeNotRealChild: true }).pair({ code: 'x', label: 'x' }), /consent/);
+  assert.deepEqual(await mk({ env: 'production', consent: { method: 'parent_verified' } }).pair({ code: 'x', label: 'x' }), { ok: false, error: 'pairing_failed' }, 'a non-stub consent method passes the gate');
+});
+
+test('P4 base URL guard: dev needs acknowledgement and localhost or *.example.invalid; production needs https', () => {
+  const ok = (o) => assertBaseUrlAllowed(o);
+  assert.throws(() => ok({ baseUrl: 'http://localhost:8080/v1', env: 'dev' }), /acknowledge/);
+  assert.throws(() => ok({ baseUrl: 'https://api.example.com/v1', env: 'dev', acknowledgeNotRealChild: true }), /localhost/);
+  assert.throws(() => ok({ baseUrl: 'http://api.example.invalid/v1', env: 'dev', acknowledgeNotRealChild: true }), /plain http/);
+  ok({ baseUrl: 'http://localhost:8080/v1', env: 'dev', acknowledgeNotRealChild: true });
+  ok({ baseUrl: 'https://api.example.invalid/v1', env: 'dev', acknowledgeNotRealChild: true });
+  assert.throws(() => ok({ baseUrl: 'http://api.example.com/v1', env: 'production' }), /https/);
+  ok({ baseUrl: 'https://api.example.com/v1', env: 'production' });
+  assert.throws(() => new HttpUploader({ baseUrl: 'https://api.example.com/v1', env: 'dev', acknowledgeNotRealChild: true }), /localhost/);
+  assert.ok(new HttpUploader({ baseUrl: 'https://api.example.com/v1' }), 'env defaults to production, which accepts https');
 });
 
 test('full flow: pair -> pending (collect nothing) -> confirm -> config -> collect -> hourly upload of totals', async () => {
@@ -72,6 +101,8 @@ test('full flow: pair -> pending (collect nothing) -> confirm -> config -> colle
   assert.equal(ups[1].body.seq, ups[0].body.seq + 1);
   assert.equal(ups[1].headers['Idempotency-Key'], ups[1].body.batch_id);
   assert.notEqual(ups[0].body.batch_id, ups[1].body.batch_id);
+  // P2: every first send is preceded by a config read
+  for (const u of ups) { const i = w.fake.log.indexOf(u); assert.equal(w.fake.log[i - 1].operationId, 'getDeviceConfig'); }
   // never more than one new batch per hour
   w.clock.advance(10 * MIN); use(w, GAME, 5); await w.agent.tick();
   assert.equal(w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch').length, 2);
@@ -90,9 +121,13 @@ test('never-upload apps and unlisted apps: dropped / other in category mode, _ot
     const up = w.fake.log.find((l) => l.operationId === 'uploadUsageBatch').body;
     const items = Object.fromEntries(up.days.flatMap((d) => d.items.map((i) => [i.key, i])));
     const text = JSON.stringify(up);
+    // nothing about a listed app is ever held locally: not in the counters, not in the stored file
+    const stored = JSON.stringify(w.store.load().counters) + JSON.stringify(w.store.load().pending ?? null);
+    for (const hay of [JSON.stringify(w.agent.sampler.toJSON()), stored]) assert.ok(!/helpline/i.test(hay), `never-upload app held locally: ${hay}`);
+    assert.deepEqual(Object.keys(w.agent.sampler.days).length > 0, true);
     assert.ok(!text.includes('helpline') && !text.includes('Helpline') && !text.includes('Diary') && !text.includes('com.unlisted'), 'identities never leave the device');
     if (detail === 'category') { assert.deepEqual(Object.keys(items).sort(), ['games', 'other']); assert.ok(!('label' in items.games)); }
-    else { assert.deepEqual(Object.keys(items).sort(), ['_other', 'com.example.testgame']); assert.equal(items['com.example.testgame'].label, 'Test Game'); assert.ok(!('label' in items._other)); }
+    else { assert.deepEqual(Object.keys(items).sort(), ['_other', 'com.example.testgame']); assert.equal(items['com.example.testgame'].label, 'Test Game', 'label from the catalog only'); assert.ok(!('label' in items._other)); }
     const total = Object.values(items).reduce((s, i) => s + i.minutes, 0);
     assert.ok(total >= 14 && total <= 17, `helpline time (40 min) is absent from the totals (${total})`); // 10 + 5 min of use, plus up to 2 min idle tail
   }
@@ -110,10 +145,13 @@ test('401 wipes the token and ALL local data (JSON file store), device_revoked a
       use(w, GAME, 10);
       w.clock.advance(HOUR); w.agent.s.lastBuildAt = null;
       // queue a batch that cannot be sent, then the server forgets the device
-      w.fake.failNext({ status: 503, headers: {}, body: { error: { code: 'unavailable', message: 'x', request_id: 'r' } } });
+      w.fake.failNextFor('uploadUsageBatch', stub503);
+      const tok = w.agent.s.token;
       await w.agent.tick();
       assert.ok(w.agent.s.pending, 'a batch is queued');
       assert.ok(fs.existsSync(file));
+      assert.ok(!fs.readFileSync(file, 'utf8').includes(tok), 'P5: the token is never in the JSON file');
+      if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'P5: owner-only file');
       assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).counters.days);
       if (mode === 'revoke') w.fake.revoke(id); else w.fake.deleteDevice(id);
       w.clock.advance(HOUR); await w.agent.tick();
@@ -121,6 +159,7 @@ test('401 wipes the token and ALL local data (JSON file store), device_revoked a
       assert.equal(fs.existsSync(file), false, 'local file deleted');
       assert.deepEqual(w.agent.sampler.days, {});
       assert.equal(w.agent.s.token, null);
+      assert.equal(w.tokenStore.get(), null, 'secret store cleared');
       assert.equal(w.agent.s.pending, null);
       assert.equal(w.agent.wipes, 1);
       // a restarted agent finds nothing
@@ -177,7 +216,7 @@ test('429 Retry-After is honoured (no resend before it elapses, the same batch a
   w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
   w.fake.confirm([...w.fake.devices.keys()][0]); await w.agent.tick();
   use(w, GAME, 10); w.clock.advance(HOUR);
-  w.fake.failNext({ status: 429, headers: { 'Retry-After': '120' }, body: { error: { code: 'rate_limited', message: 'x', request_id: 'r' } } });
+  w.fake.failNextFor('uploadUsageBatch', { status: 429, headers: { 'Retry-After': '120' }, body: { error: { code: 'rate_limited', message: 'x', request_id: 'r' } } });
   await w.agent.tick();
   const id = w.agent.s.pending.batch.batch_id;
   assert.equal(w.agent.s.pending.nextAttemptAt, w.clock.now() + 120000);
@@ -194,7 +233,7 @@ test('4xx drops the batch; the next batch has a new batch_id and seq+1 and the d
   const dev = [...w.fake.devices.keys()][0];
   w.fake.confirm(dev); await w.agent.tick();
   use(w, GAME, 10); w.clock.advance(HOUR);
-  w.fake.failNext({ status: 422, headers: {}, body: { error: { code: 'usage_invalid', message: 'x', request_id: 'r' } } });
+  w.fake.failNextFor('uploadUsageBatch', { status: 422, headers: {}, body: { error: { code: 'usage_invalid', message: 'x', request_id: 'r' } } });
   await w.agent.tick();
   assert.equal(w.agent.s.pending, null);
   w.clock.advance(HOUR); await w.agent.tick();
@@ -229,7 +268,7 @@ test('a restart re-sends the queued batch unchanged (lost response -> idempotent
   w.fake.upload = async (...a) => { await real(...a); throw new NetworkError('response lost'); };
   await w.agent.tick();
   w.fake.upload = real;
-  const agent2 = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store, uploader: w.fake, mapping: mapping('android'), uuid, random: () => 0 });
+  const agent2 = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store, tokenStore: w.tokenStore, uploader: w.fake, mapping: mapping('android'), uuid, random: () => 0 });
   w.clock.advance(HOUR); // the next tick is also past the backoff
   await agent2.tick();
   const ups = w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch');
@@ -266,70 +305,248 @@ test('a waiting rotated token is tried once on 401; if it works it becomes the t
   assert.equal(a.s.nextToken, null);
 });
 
-test('config_stale: config adopted from the response and the day is rebuilt from local counters in the next hourly batch', async () => {
+test('config changes on the server are picked up BEFORE the build (P2); a race still ends in config_stale and a rebuild next hour', async () => {
   const w = world();
-  w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
-  const dev = [...w.fake.devices.keys()][0];
-  w.fake.confirm(dev); await w.agent.tick();
+  const dev = await activate(w);
   use(w, GAME, 10);
-  w.fake.setConfig({}); // server moved on: config_version 13
+  w.fake.setConfig({}); // config_version 13
   w.clock.advance(HOUR); await w.agent.tick();
-  assert.deepEqual(w.fake.usageTotals(dev), {}, 'rejected whole');
-  assert.equal(w.agent.s.config.config_version, 13);
-  w.clock.advance(HOUR); await w.agent.tick();
+  assert.equal(uploads(w)[0].body.config_version, 13, 'built on the fresh config');
   assert.ok(Object.values(w.fake.usageTotals(dev))[0].games >= 10);
+  // race: the config read returns an old copy, the server moved on
+  const old = w.fake.config();
+  w.fake.setConfig({}); // 14
+  const realGet = w.fake.getConfig.bind(w.fake);
+  w.fake.getConfig = async () => ({ status: 200, headers: {}, body: old });
+  use(w, GAME, 10); w.clock.advance(HOUR); await w.agent.tick();
+  w.fake.getConfig = realGet;
+  assert.equal(w.agent.s.config.config_version, 14, 'config adopted from the stale response');
+  assert.equal(w.agent.s.acked[Object.keys(w.agent.s.acked)[0]] !== undefined, true);
+  const before = uploads(w).length;
+  use(w, GAME, 3); w.clock.advance(HOUR); await w.agent.tick();
+  assert.equal(uploads(w).length, before + 1);
+  assert.equal(uploads(w).at(-1).body.config_version, 14);
 });
 
-test('switching to app mode (config change) rebuilds the day from local per-app counters', async () => {
-  const w = world();
-  w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
-  const dev = [...w.fake.devices.keys()][0];
-  w.fake.confirm(dev); await w.agent.tick();
+test('P2 consent withdrawn (app -> category): the next batch is category-only and a queued app-mode batch is discarded', async () => {
+  const w = world({ detail: 'app' });
+  await activate(w);
   use(w, GAME, 10);
+  w.fake.failNextFor('uploadUsageBatch', stub503);
   w.clock.advance(HOUR); await w.agent.tick();
-  const day = Object.keys(w.fake.usageTotals(dev))[0];
-  assert.ok(w.fake.usageTotals(dev)[day].games >= 10);
-  w.fake.setConfig({ usage_detail: 'app' });
-  use(w, GAME, 2); // GAP-5: the agent only learns of a config change through an upload response, so new usage triggers it
-  w.clock.advance(HOUR); await w.agent.tick(); // stale: adopt
+  const queued = w.agent.s.pending.batch;
+  assert.equal(queued.usage_detail, 'app');
+  assert.ok(JSON.stringify(queued).includes('com.example.testgame'));
+  w.fake.setConfig({ usage_detail: 'category' }); // parent withdrew per-app consent
   w.clock.advance(HOUR); await w.agent.tick();
-  assert.equal(w.fake.usageTotals(dev)[day]['com.example.testgame'] >= 10, true);
-  assert.equal(w.fake.usageTotals(dev)[day].games, 0, 'old category row zeroed by the day replacement');
+  const last = uploads(w).at(-1).body;
+  assert.notEqual(last.batch_id, queued.batch_id);
+  assert.equal(last.usage_detail, 'category');
+  assert.ok(!JSON.stringify(last).includes('com.example'), 'no app names after consent withdrawal');
 });
 
-test('a never-upload list update erases local time in newly listed apps and discards the queued batch', async () => {
+test('P2 every build and every send is preceded by a config read, at most one per 200 s', async () => {
   const w = world();
-  w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
-  const dev = [...w.fake.devices.keys()][0];
-  w.fake.confirm(dev); await w.agent.tick();
+  await activate(w);
+  for (let i = 0; i < 3; i++) { use(w, GAME, 5); w.clock.advance(HOUR); await w.agent.tick(); }
+  const log = w.fake.log;
+  for (const u of uploads(w)) assert.equal(log[log.indexOf(u) - 1].operationId, 'getDeviceConfig');
+  const reads = log.filter((l) => l.operationId === 'getDeviceConfig').length;
+  assert.ok(reads <= 4 + 3, `config reads stay low (${reads})`);
+});
+
+test('a never-upload list update erases local time in newly listed apps, discards the queued batch, and the next batch never contains them (D1)', async () => {
+  const w = world();
+  const dev = await activate(w);
   use(w, GAME, 10); use(w, { id: 'com.later.listed', osCategory: 'VIDEO' }, 10);
-  w.fake.failNext({ status: 503, headers: {}, body: { error: { code: 'unavailable', message: 'x', request_id: 'r' } } });
+  w.fake.failNextFor('uploadUsageBatch', stub503);
   w.clock.advance(HOUR); await w.agent.tick();
-  assert.ok(JSON.stringify(w.agent.s.pending.batch).includes('video'));
+  const queued = w.agent.s.pending.batch;
+  assert.ok(JSON.stringify(queued).includes('video'));
   w.fake.neverUploadCatalog = { version: '2026-12-02', apps: { android: ['org.example.helpline', 'com.later.listed'], windows: [], macos: [] } };
   w.fake.setConfig({ never_upload_version: '2026-12-02' });
-  w.clock.advance(HOUR); await w.agent.tick(); // retry of the old batch: config_stale, adopt, lists refetched, batch gone
   w.clock.advance(HOUR); await w.agent.tick();
-  const last = w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch').at(-1).body;
+  assert.notEqual(w.agent.s.pending?.batch.batch_id, queued.batch_id, 'old batch dropped');
+  assert.ok(w.agent.s.log.some((l) => /never-upload list/.test(l.msg)));
+  const last = uploads(w).at(-1).body;
   assert.equal(last.never_upload_version, '2026-12-02');
   assert.ok(!JSON.stringify(last).includes('video'));
-  assert.deepEqual(Object.values(w.fake.usageTotals(dev))[0].video ?? 0, 0);
   assert.ok(!JSON.stringify(w.agent.sampler.toJSON()).includes('com.later.listed'));
+  assert.ok(!JSON.stringify(w.store.load().counters).includes('com.later.listed'));
+  assert.equal(Object.values(w.fake.usageTotals(dev))[0].video ?? 0, 0);
 });
 
-test('batches are not built while the local catalog version differs from the config (fail closed)', async () => {
+test('D1 a config adoption alone (rotation, catalog bump) keeps the queued batch: same batch_id and seq are resent', async () => {
   const w = world();
-  w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
-  w.fake.confirm([...w.fake.devices.keys()][0]); await w.agent.tick();
+  await activate(w);
+  use(w, GAME, 10);
+  w.fake.failNextFor('uploadUsageBatch', stub503);
+  w.clock.advance(HOUR); await w.agent.tick();
+  const queued = JSON.stringify(w.agent.s.pending.batch);
+  const seqBefore = w.agent.s.seq;
+  const sentBefore = uploads(w).length;
+  w.fake.setConfig({ catalog_version: 'v2' });
+  w.fake.categories = { ...w.fake.categories, version: 'v2' };
+  w.agent.s.tokenIssuedAt = w.clock.now() - 91 * 86400000; // rotation due: _finishRotation adopts the config
+  w.clock.advance(5 * MIN); await w.agent.tick();
+  assert.equal(w.agent.s.token === w.tokenStore.get().token, true);
+  const sent = uploads(w);
+  assert.equal(sent.length, sentBefore + 1, 'the queued batch was sent again');
+  assert.equal(JSON.stringify(sent.at(-1).body), queued, 'the identical batch was resent, not replaced');
+  assert.equal(w.agent.s.seq, seqBefore, 'no new seq without a 2xx/4xx');
+});
+
+test('batches are not built or sent, and collection stops, while the local catalog version differs from the config (fail closed)', async () => {
+  const w = world();
+  await activate(w);
   use(w, GAME, 10);
   w.fake.setConfig({ catalog_version: '2026-12-03' }); // but the catalog endpoint still serves 2026-12-01
-  w.clock.advance(HOUR); await w.agent.tick(); // stale upload (built before the config moved)
-  w.clock.advance(HOUR); await w.agent.tick();
-  w.clock.advance(HOUR); await w.agent.tick();
-  assert.equal(w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch').length, 1);
+  for (let i = 0; i < 3; i++) { w.clock.advance(HOUR); await w.agent.tick(); }
+  assert.equal(uploads(w).length, 0);
+  assert.equal(w.agent.sampler.collecting, false);
   w.fake.categories = { ...w.fake.categories, version: '2026-12-03' };
   w.clock.advance(HOUR); await w.agent.tick();
-  assert.equal(w.fake.log.filter((l) => l.operationId === 'uploadUsageBatch').length, 2);
+  assert.equal(uploads(w).length, 1);
+  assert.equal(w.agent.sampler.collecting, true);
+});
+
+test('P3 collection starts only after a never-upload list for this platform has been fetched; nothing is held locally before', async () => {
+  const empty = catalogs({ apps: { 'com.example.testgame': 'games' }, never: [] });
+  const w = world({ cat: empty });
+  await activate(w);
+  assert.equal(w.agent.status, 'active');
+  assert.equal(w.agent.sampler.collecting, false, 'empty list: not collecting');
+  use(w, GAME, 5); use(w, { id: 'org.example.helpline', label: 'Helpline' }, 30);
+  await w.agent.tick();
+  assert.deepEqual(w.agent.sampler.days, {});
+  assert.ok(!/helpline/i.test(JSON.stringify(w.store.load().counters)));
+  assert.equal(uploads(w).length, 0);
+  // unfetched: the list endpoint is down
+  w.fake.neverUpload = null;
+  w.fake.neverUploadCatalog = { version: '2026-12-02', apps: { android: ['org.example.helpline'], windows: [], macos: [] } };
+  w.fake.setConfig({ never_upload_version: '2026-12-02' });
+  w.fake.failNextFor('getNeverUploadCatalog', stub503);
+  w.clock.advance(HOUR); await w.agent.tick();
+  assert.equal(w.agent.sampler.collecting, false, 'fetch failed: still not collecting');
+  // fetched: collection begins, and the listed app is still never counted
+  w.clock.advance(6 * MIN); await w.agent.tick();
+  assert.equal(w.agent.sampler.collecting, true);
+  use(w, { id: 'org.example.helpline', label: 'Helpline' }, 5); use(w, GAME, 5);
+  assert.ok(!/helpline/i.test(JSON.stringify(w.agent.sampler.toJSON())));
+  assert.ok(Object.keys(w.agent.sampler.days).length > 0);
+});
+
+test('P1 data older than 8 dates is deleted unsent; app metadata and acknowledgements are pruned with it', async () => {
+  const stub = {
+    getConfig: async () => ({ status: 200, headers: {}, body: CONFIG12 }),
+    upload: async (t, k, b) => ({ status: 200, headers: {}, body: { batch_id: b.batch_id, accepted_days: b.days.map((d) => d.day), rejected_days: [], config: CONFIG12 } }),
+  };
+  const clock = new Clock();
+  const a = activeAgent({ clock, uploader: stub, cats, days: { '2026-11-20': { 'com.old.secret': 5 }, '2026-12-09': { 'com.example.testgame': 5 } }, apps: { 'com.old.secret': { osCategory: 'GAME' }, 'com.example.testgame': { osCategory: 'GAME' } }, extra: { acked: { '2026-11-20': 'h' } }, uuid });
+  await a.tick();
+  assert.deepEqual(Object.keys(a.sampler.days), ['2026-12-09']);
+  assert.deepEqual(Object.keys(a.sampler.apps), ['com.example.testgame']);
+  assert.equal(a.s.acked['2026-11-20'], undefined);
+  assert.ok(!JSON.stringify(a.store.load()).includes('com.old.secret'));
+});
+
+test('P5/P6 the secret store holds the token; losing it wipes the agent; host-supplied labels are never kept or sent', async () => {
+  const w = world();
+  await activate(w);
+  use(w, { id: 'com.example.testgame', label: 'Evil Window Title - Private Chat', osCategory: 'GAME' }, 10);
+  w.clock.advance(HOUR); await w.agent.tick();
+  const body = uploads(w)[0].body;
+  assert.ok(!JSON.stringify(body).includes('Evil'));
+  assert.ok(!JSON.stringify(w.store.load()).includes('Evil'));
+  assert.ok(!w.store.doc.includes(w.tokenStore.get().token), 'token not in the store document');
+  const lost = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store: w.store, tokenStore: new MemoryTokenStore(), uploader: w.fake, mapping: mapping('android') });
+  assert.equal(lost.status, 'unpaired');
+  assert.equal(w.store.load(), null, 'local data wiped when the secret store has no token');
+});
+
+test('D2 a clock that goes backwards re-anchors the build floor and token age instead of stalling', async () => {
+  const w = world();
+  await activate(w);
+  use(w, GAME, 5); w.clock.advance(HOUR); await w.agent.tick();
+  assert.equal(uploads(w).length, 1);
+  w.clock.advance(-3 * HOUR); // wall clock corrected by 3 hours
+  w.agent.s.tokenIssuedAt = w.clock.now() + 10 * 86400000;
+  use(w, GAME, 5); await w.agent.tick();
+  assert.ok(w.agent.s.lastBuildAt <= w.clock.now());
+  assert.ok(w.agent.s.tokenIssuedAt <= w.clock.now());
+  w.clock.advance(HOUR + MIN); use(w, GAME, 2); await w.agent.tick();
+  assert.equal(uploads(w).length, 2, 'next build one hour after the corrected clock, not three');
+});
+
+test('D3 malformed Retry-After falls back to the default instead of NaN', async () => {
+  for (const bad of ['soon', '', '-5', '0', 'NaN', undefined, 'Wed, 21 Oct 2026 07:28:00 GMT']) assert.equal(retryAfterMs({ headers: bad === undefined ? {} : { 'Retry-After': bad } }, 777), 777, String(bad));
+  assert.equal(retryAfterMs({ headers: { 'retry-after': '120' } }, 777), 120000);
+  const w = world();
+  await activate(w);
+  use(w, GAME, 5);
+  w.fake.failNextFor('uploadUsageBatch', { status: 429, headers: { 'Retry-After': 'soon' }, body: { error: { code: 'rate_limited', message: 'x', request_id: 'r' } } });
+  w.clock.advance(HOUR); await w.agent.tick();
+  assert.equal(w.agent.s.pending.nextAttemptAt, w.clock.now() + 60000);
+  assert.ok(Number.isFinite(w.agent.s.pending.nextAttemptAt));
+  // pairing 429
+  const clock = new Clock();
+  const fake = new FakeUploader(clock);
+  fake.failNextFor('pairDevice', { status: 429, headers: { 'Retry-After': 'x' }, body: { error: { code: 'rate_limited', message: 'x', request_id: 'r' } } });
+  const ag = new Agent({ platform: 'android', agentVersion: '1', clock, store: new MemoryStore(), uploader: fake, mapping: mapping('android'), env: 'dev', acknowledgeNotRealChild: true, consent: { method: 'stub_dev' } });
+  assert.deepEqual(await ag.pair({ code: 'x', label: 'x' }), { ok: false, error: 'rate_limited', retryAfterSec: null });
+});
+
+test('D3 config polls honour Retry-After while pending', async () => {
+  const w = world();
+  w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
+  w.fake.failNextFor('getDeviceConfig', { status: 429, headers: { 'Retry-After': '900' }, body: { error: { code: 'rate_limited', message: 'x', request_id: 'r' } } });
+  await w.agent.tick();
+  assert.equal(w.agent.s.configPollAt, w.clock.now() + 900000);
+});
+
+test('D4 programming errors are not swallowed: only NetworkError is handled', async () => {
+  const w = world();
+  await activate(w);
+  use(w, GAME, 5); w.clock.advance(HOUR);
+  w.fake.upload = async () => { throw new TypeError('bug'); };
+  await assert.rejects(w.agent.tick(), TypeError);
+  const w2 = world();
+  await activate(w2);
+  w2.agent.s.tokenIssuedAt = w2.clock.now() - 91 * 86400000;
+  const real = w2.fake.getConfig.bind(w2.fake);
+  let calls = 0;
+  w2.fake.getConfig = async (t) => { if (++calls >= 1) throw new TypeError('bug'); return real(t); };
+  await assert.rejects(w2.agent.tick(), TypeError);
+});
+
+test('D5 lock and sleep state survive a restart (no counting after restarting while locked)', async () => {
+  const w = world();
+  await activate(w);
+  w.agent.foreground(GAME); w.agent.lock();
+  await w.agent.tick();
+  const again = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store: w.store, tokenStore: w.tokenStore, uploader: w.fake, mapping: mapping('android') });
+  assert.equal(again.sampler.locked, true);
+  again.foreground(GAME);
+  for (let i = 0; i < 5; i++) { w.clock.advance(MIN); again.input(); }
+  assert.deepEqual(again.sampler.days, {});
+});
+
+test('a rotated token that fails verification falls back to the old one and retries rotation in an hour', async () => {
+  const w = world();
+  await activate(w);
+  w.agent.s.tokenIssuedAt = w.clock.now() - 91 * 86400000;
+  const real = w.fake.getConfig.bind(w.fake);
+  let n = 0;
+  w.fake.getConfig = async (t) => (t.startsWith('dvt_FAKE') && t !== w.agent.s.token ? { status: 401, headers: {}, body: { error: { code: 'unauthorized' } } } : real(t));
+  const old = w.agent.s.token;
+  await w.agent.tick();
+  void n;
+  assert.equal(w.agent.s.token, old);
+  assert.equal(w.agent.s.nextToken, null);
+  assert.equal(w.agent.s.rotateRetryAt, w.clock.now() + HOUR);
+  assert.equal(w.fake.log.filter((l) => l.operationId === 'rotateDeviceToken').length, 1);
+  w.clock.advance(30 * MIN); await w.agent.tick();
+  assert.equal(w.fake.log.filter((l) => l.operationId === 'rotateDeviceToken').length, 1, 'no retry before the hour');
 });
 
 test('a deleted range wipes past days locally and the day holding deleted_at restarts (GAP-4)', async () => {
@@ -347,7 +564,7 @@ test('persisted state survives a restart and keeps collecting', async () => {
   w.fake.issueCode(); await w.agent.pair({ code: 'K7QM3XRP', label: 'p' });
   w.fake.confirm([...w.fake.devices.keys()][0]); await w.agent.tick();
   use(w, GAME, 10); await w.agent.tick();
-  const again = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store, uploader: w.fake, mapping: mapping('android'), uuid });
+  const again = new Agent({ platform: 'android', agentVersion: '1.0.0', clock: w.clock, store, tokenStore: w.tokenStore, uploader: w.fake, mapping: mapping('android'), uuid });
   assert.equal(again.status, 'active');
   assert.deepEqual(again.sampler.days, w.agent.sampler.days);
   void T0;
