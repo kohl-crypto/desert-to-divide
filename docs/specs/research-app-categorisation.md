@@ -10,8 +10,9 @@ Researcher run with real searches (the first run answered from memory; the defin
 | Never-upload list | No authoritative machine-readable list of crisis or helpline apps found. Charity-curated, ORCHA-vetted libraries exist but are not blocklists; a peer-reviewed study found 6 of 69 suicide apps had wrong helpline numbers, so existing lists are only a seed. Categories cannot express "crisis". | orchahealth.com; PMC11751985 |
 
 ## Recommendation for v1
-- Closed set of about 8 buckets the platforms already provide. Android: map `ApplicationInfo.category`, UNDEFINED becomes "Other". macOS: map `public.app-category.*` to the same buckets, missing becomes "Other". Windows: everything "Other", optionally a small hand-made map of the top ~50 apps.
-- Never-upload: a small hand-curated package/bundle-ID list shipped in the agent and checked on the device, plus a fail-closed rule (drop unclassified apps not on a known-safe list). Review regularly; state openly it is not exhaustive.
+- Closed set of buckets the platforms already provide ("about 8" was a suggestion; the spec keeps its nine category keys, D28). Android: map `ApplicationInfo.category`, UNDEFINED becomes "Other". macOS: map `public.app-category.*` to the same buckets, missing becomes "Other". Windows: everything "Other", optionally a small hand-made map of the top ~50 apps.
+- Never-upload: a small hand-curated package/bundle-ID list shipped in the agent and checked on the device; listed apps are dropped entirely (identity and time). Review regularly; state openly it is not exhaustive.
+- Unclassified apps (spec D29, "drop the identity, not the time"): their time is kept and their name is never sent. In category mode they count as "Other"; in per-app mode they upload as `_other`, and only catalogued apps are named. An earlier draft of this note also suggested a fail-closed rule (drop unclassified apps). It is withdrawn: it contradicted "UNDEFINED becomes Other", and on Windows, where every app is unclassified, it would drop almost all usage.
 - Honest v1 wording: "Category data is best-effort. Unclassified apps are grouped as Other, and some sensitive apps are excluded by a curated list."
 
 ## Still unverified

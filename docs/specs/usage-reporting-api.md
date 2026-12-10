@@ -1,6 +1,6 @@
 # Spec: Usage reporting API (v1)
 
-**Status:** revision 3.1, written 2026-12-10 by the architect subagent. It applies two reviews and the contract builder's list:
+**Status:** revision 3.2 (patch on 3.1), written 2026-12-10 by the architect subagent. It applies two reviews and the contract builder's list:
 - Round 1: `docs/specs/review-2026-12-09-usage-reporting-api.md`
 - Round 2: `docs/specs/review-2026-12-09-round2-usage-reporting-api.md`
 - Contract ambiguity list: items 1–48 in `screen-time/contract/README.md` (contract draft v0.1.0). Section 12 says where each item was resolved. Section 14 lists every section that states each cross-cutting rule.
@@ -85,7 +85,7 @@ Two balance rules hold throughout:
 | `usage_deletion` | child_id, from_day, to_day, deleted_at, config_version | One record per child-wide deletion. Revoking a device with usage deletion writes none (section 3.5). Kept until `to_day < today_local − 8`, so it outlives the upload window (item 19). Used to stop deleted usage from being uploaded again (section 3.1). |
 | `app_label` | family_id, platform, app_key, label (≤ 60) | Per family, and used only in `app` mode. A label is removed only when no app row in the family references it. |
 | `upload_batch` | device_id, batch_id, seq, body_sha256, received_at, status_code, result_days_json (`accepted_days` and `rejected_days`, which hold dates and reasons only, no minutes) | Kept 8 days. |
-| `request` | id, child_id, type (`earn`/`spend`), minutes (> 0), exercise_min?, note?, status (`pending`/`approved`/`denied`/`withdrawn`), source (`child`/`auto_usage`), usage_day?, late, auto_checked_at?, version, decision_source? (`parent`/`auto_rule`/`system`), decided_by_parent_id?, created_at, decided_at? | Unique partial index on (child_id, usage_day) where source=`auto_usage` and status=`pending`. Only the system sets `withdrawn`: for auto requests, and for child requests left pending for 30 days (D26). |
+| `request` | id, child_id, type (`earn`/`spend`), minutes (> 0 for `source=child`; ≥ 0 for `source=auto_usage`, where 0 occurs only on a `withdrawn` request, M4), exercise_min?, note?, status (`pending`/`approved`/`denied`/`withdrawn`), source (`child`/`auto_usage`), usage_day?, late, auto_checked_at?, version, decision_source? (`parent`/`auto_rule`/`system`), decided_by_parent_id?, created_at, decided_at? | Unique partial index on (child_id, usage_day) where source=`auto_usage` and status=`pending`. Only the system sets `withdrawn`: for auto requests, and for child requests left pending for 30 days (D26). |
 | `adjustment` | id, child_id, parent_id, delta_min, applied_delta_min, note?, created_at | |
 | `audit_event` | id, family_id, actor (`{"type":"parent\|child\|device\|system\|former_parent","id"?}`), action, target_ids (object, e.g. `{"child_id":…,"device_id":…}`), at | Holds IDs only. The shape is in section 3.5. |
 | `export` | id, child_id, requested_by, status (`pending`/`ready`/`failed`/`expired`), file_enc?, created_at, expires_at | The file is deleted 24 h after it becomes ready. |
@@ -110,12 +110,23 @@ How agents assign categories:
 - An OS category hint may be used only when it maps to one of the keys above.
 - There is no health, religion, dating or similar category, so those apps count as `other`.
 
+**These nine keys are fixed** (D28, `PROPOSED DEFAULT (pending owner)`):
+- The `CategoryKey` enum does not change.
+- The platform-to-category mapping tables are versioned separately (section 8).
+- The "about 8 buckets" in the research doc was only a suggestion.
+
 *`app` mode (parent opt-in).* The key is the platform's own app identifier:
 - Android: the package name.
 - Windows: the lowercase executable name, without the path.
 - macOS: the bundle id.
 
 The key is never a window title or a URL.
+
+**Drop the app's identity, not its time** (D29, `PROPOSED DEFAULT (pending owner)`; item 51):
+- **Category mode:** apps that are unlisted or unclassified count as `other`.
+- **App mode:** only apps listed in the catalog for that platform are ever named. The time of every other app goes under `_other`. Their names never leave the device.
+- **Never-upload apps** are dropped entirely, both identity and time, as before.
+- Why time is kept: dropping unclassified time would make Windows report almost nothing, because there every app is unclassified.
 
 **Key validation** (item 14). The server checks these per day:
 - **Category mode:**
@@ -124,8 +135,8 @@ The key is never a window title or a URL.
   - `_other` is not allowed.
 - **App mode:**
   - The key is 1–150 characters, with no `/`, no `\` and no control characters.
-  - `_other` is reserved for overflow.
-  - A `label` is optional, up to 60 characters.
+  - The key must be either `_other` or listed in the catalog for the device's platform (D29). `_other` holds the time of unlisted apps, plus any overflow beyond 149 items.
+  - A `label` is optional, up to 60 characters. `_other` carries no label.
 
 A day that breaks any of these rules is rejected with `invalid_key` (section 3.1).
 
@@ -158,8 +169,17 @@ Parents can see the list itself, because it is public at `GET /v1/catalog/never-
    - Response: `201 {"code":"K7QM-3XRP","expires_at":"…","child_id":"chd_8f2"}`.
 2. **Enter the code.** The parent enters it in the agent while signed in to the child's own OS account. On desktop, if that account is an administrator, the agent warns: "This looks like a parent or admin account. Pair only the child's own login."
 3. **Pair.** The agent calls `POST /v1/devices/pair`.
-   - Every **code** failure returns the same response, `400 pairing_failed`. That covers a wrong code, an expired code, a used code and a malformed code.
+   - **Code failures** (M3) all return the same response, `400 pairing_failed`, never `bad_request`. That covers:
+     - a wrong, expired or used code;
+     - a malformed code: missing, not a string, the wrong length after normalisation, or a character outside the alphabet.
    - **Throttling** (item 6) is checked **before** the code is looked at. A throttled caller gets `429 rate_limited` with `Retry-After`. That 429 reveals nothing about any code, because no code was checked. The same rule applies to `invite_failed`.
+   - **Uniform lookup** (F2b). The server always:
+     - hashes the normalised input;
+     - looks it up with a single indexed query;
+     - compares in constant time;
+     - does the same work, and returns after the same response path, whether or not a matching code exists.
+
+     The response time therefore does not reveal whether a code exists. This applies to invite codes too.
 4. **Wait for confirmation.** The device is now `pending_confirm`. The pair response contains **no config, time zone or settings**.
    - The agent **does not collect usage** until the device is confirmed.
    - It polls `GET /devices/me/config` every 5 minutes. Until confirmation, that call returns `403 device_not_confirmed`.
@@ -223,6 +243,19 @@ GET /v1/devices/me/config   (confirmed device)
    - Every code failure returns `400 invite_failed`. Throttling returns `429`, checked first (item 6).
    - Limits: 10 failures per hour per account and per IP.
    - An adult who already belongs to a family gets `409 already_in_family` (D23).
+   - **Order of checks** (F2a):
+     1. Throttling (`429`).
+     2. Code validation (`400 invite_failed`).
+     3. `already_in_family` (`409`).
+
+     The 409 is evaluated only after the code is validated, so an invalid code always gets `400 invite_failed`, never `409`. A caller already in a family who sends a valid code gets 409, and the code is **not** consumed.
+
+     **Residual risk, accepted.** With this order, a 409 does tell an adult who is already in a family that the code they sent is valid. This is accepted for three reasons:
+     - guessing is capped at 10 failures per hour per account and per IP;
+     - the code is not consumed;
+     - joining a family would still need the owner's confirmation.
+
+     The alternative, checking `already_in_family` first, would reveal nothing about codes. It is listed in section 12 for the owner.
    - On success: `201 {"parent_id":"par_…","family_id":"fam_…","status":"pending_confirm"}`.
 3. The new parent starts as `pending_confirm`. They get no access until the owner confirms them with `POST /families/me/parents/{id}/confirm`.
    - Meanwhile they can check their status with `GET /parents/me` (item 40).
@@ -282,7 +315,10 @@ All other lists are small because of the family limits in section 1. They return
 - Missing on those calls: `400 idempotency_key_required`.
 - On an upload, a key that does not equal `batch_id`: `400 idempotency_key_mismatch`.
 - Upload keys are remembered for 8 days. The other keys are remembered for 24 hours.
-- Same key with the same body: the stored response is returned with `Idempotent-Replay: true`.
+- Same key with the same body: the stored response (status and body) is returned with the header `Idempotent-Replay: true` (M1).
+  - This applies to all three keyed operations: uploads, `POST /children/me/requests` and `POST /children/{id}/adjustments`.
+  - The header is declared on the replayed responses of those operations.
+  - On a first-time response the header is absent.
 - Same key with a different body: `409 idempotency_conflict`.
 
 **Role codes:**
@@ -374,7 +410,7 @@ In app mode, each item looks like `{"key":"com.mojang.minecraftpe","label":"Mine
 
 **Totals and ordering**
 - **Totals.** `minutes` is the running total for that day on that device, rounded down to a whole minute. The server never adds values together.
-- **Whole days.** A day is never split across batches. Each day in a batch carries its complete list of items, up to 150 in app mode. When there are more, the 149 largest are sent and the rest go into `_other`.
+- **Whole days.** A day is never split across batches. Each day in a batch carries its complete list of items, up to 150 in app mode. Unlisted apps always go into `_other` (D29). If there are still more than 150 items, the 149 largest named apps are sent and the rest are added to `_other` too.
 - **Ordering.**
   - For each (device, day, kind, key), the value with the highest `seq` wins.
   - A day in a batch replaces the stored list for that day. Any stored key missing from the batch is set to 0, but only if its `source_seq` is lower than the batch's `seq`.
@@ -466,15 +502,20 @@ GET /v1/children/chd_8f2/usage?from=2026-12-03&to=2026-12-09&group=key
 
 **What the child sees** (item 36):
 - `GET /children/me` returns `{id, display_name, avatar_emoji, balance_min, low_min, high_min, zone}`.
-- `/children/me/usage-summary?from=&to=` returns `{"days":[{"day","total_minutes"}]}`. This is the daily total across all devices, with no breakdown. The default range is the last 7 days, and the maximum is 31. This is a `PROPOSED DEFAULT (pending owner)`, D4.
+- `/children/me/usage-summary?from=&to=` returns `{"days":[{"day","total_minutes"}]}`. This is the daily total across all devices, with no breakdown. The default range is the last 7 days, and the maximum is 31. This is a `PROPOSED DEFAULT (pending owner)`, D4. **Bad ranges** (M6) get `400 bad_request`: a range over 31 days, `from > to`, or a bad date. This is the same code the parent read uses.
 
 ### 3.3 Requests and approvals
 
 ```http
 POST /v1/children/me/requests     (child token; Idempotency-Key required, scoped per child session)
 {"type":"earn","exercise_min":30,"note":"Soccer"}
-→ 201 {"id":"req_51","type":"earn","minutes":30,"status":"pending","source":"child","version":1}
+→ 201 {"id":"req_51","type":"earn","minutes":30,"status":"pending","source":"child","usage_day":null,
+       "note":"Soccer","version":1,"created_at":"2026-12-10T15:02:00Z","decided_at":null}
 ```
+
+The child-facing response is the narrower **ChildRequest** type (M2). It is used by both `POST` and `GET /children/me/requests`. Its fields are exactly `{id, type, minutes, status, source, usage_day, note, version, created_at, decided_at}`; nullable fields are always present as `null`.
+- **`version` is included.** Every request object, for parents and children alike, carries `version`. This gives the child app one rule for noticing that a request changed between polls: for example, an auto request whose minutes were updated, or which was withdrawn. Without it the app would have to compare field by field.
+- **Fields a child never sees:** `exercise_min`, `late`, `auto_checked_at`, `decision_source`, `decided_by_parent_id`, and any category or app data.
 
 **Creating requests**
 - **Earn.** Body: `{"type":"earn","exercise_min":1..600,"note"?}`.
@@ -483,7 +524,10 @@ POST /v1/children/me/requests     (child token; Idempotency-Key required, scoped
 - **Spend** (item 37). Body: `{"type":"spend","minutes":1..1440,"note"?}`.
   - A `spend` request for more than the current balance returns `409 insufficient_balance`.
 - `note` is at most 200 characters.
-- **How a child sees requests.** A child's request list contains `{id, type, minutes, status, source, usage_day?, note?, created_at, decided_at?}`. Auto requests have `source="auto_usage"` and no note. The child app renders them as "Tracked on all your devices on <day>: 69m" (N5). The child-facing request type has **no fields for categories or apps** (item 36).
+- **How a child sees requests.** A child's request list holds ChildRequest objects, with the fields listed above. Auto requests have `source="auto_usage"` and `note: null`.
+- **0-minute requests** (M4) are always `withdrawn` auto requests.
+  - The parent app shows them in recent decisions as "Withdrawn: no tracked time left for <day>".
+  - The child app hides them, because there is nothing to tell the child. The child app renders them as "Tracked on all your devices on <day>: 69m" (N5). The child-facing request type has **no fields for categories or apps** (item 36).
 
 **Approving and denying**
 
@@ -530,6 +574,10 @@ The asymmetry is deliberate: it is always easy to collect less.
 
 **The `stub_dev` consent method** is accepted only when `ENV != production`. Production refuses it with `403 consent_method_unavailable`. Non-production environments must **never hold real children's data**; they use synthetic fixtures only.
 
+**Dev builds of agents** (F6) must never run on a real child's OS account. That includes developers' own children. They run only on test accounts that hold no real child's activity.
+
+A dev build is any agent build that points at a non-production backend or is not release-signed. Section 8 repeats this rule for agent builders.
+
 **Turning on app detail.** `PATCH /children/{id} {"usage_detail":"app"}` requires RA and an active `per_app_detail` consent for that child. Without the consent it gets `403 consent_required`. It bumps `config_version`.
 
 **Back to category detail.** This happens when a parent sets `usage_detail` back to `category`, or withdraws per-app consent with `DELETE /children/{id}/consent/per-app` (Q1). The server then:
@@ -560,14 +608,23 @@ It also sets **pending child requests** older than 30 days to `withdrawn` (`deci
 - **Range:** give both `from` and `to`, or neither. Neither means all usage. Only one, or `from > to`, gets `400 bad_request`. There is no length limit.
 - It permanently deletes the rows for all of the child's devices.
 - It writes a `usage_deletion` record and bumps the child's `config_version`.
+  - **With a range**, the record holds the given `from` and `to`.
+  - **With no range** (M5):
+    - `from_day` is the earliest stored day for the child, or `today_local` if nothing is stored.
+    - `to_day` is the later of the latest stored day and `today_local`.
+
+    `today_local` is included because agents still hold today's running totals in local counters. Leaving today out would let them upload again usage the parent deleted.
+  - `deleted_ranges` in config lists exactly these `from_day` and `to_day` values.
 - It then **recomputes** the auto requests for the affected days under the child-row lock (section 6). With `tracked(D)` now 0, any pending auto request is withdrawn.
+- It is audited as `usage.delete` with `target_ids: {"child_id"}`, and announced to all parents.
 
 Decided requests and balances are not changed.
 
 **Revoking a device with `delete_usage=true`** (item 43, the fix for "not implementable"):
 - It deletes that device's `usage_aggregate` rows, then recomputes the auto requests for the affected days as above. A pending request may shrink or be withdrawn.
 - It writes **no** `usage_deletion` record and does **not** bump `config_version`. The revoked device's tokens are dead, so it cannot upload the data again, and the child's other devices never held that device's rows.
-- `usage_deletion` therefore needs no device field.
+- `usage_deletion` therefore needs no device field. No `usage_deletion` record is created in this case.
+- **Audit and announcement** (F1): it writes a `usage.delete` audit event with `target_ids: {"child_id","device_id"}`, alongside the `device.revoke` event. It is announced to all parents like every other deletion.
 
 **Export** (owner only, `PROPOSED DEFAULT (pending owner)`, D5; item 25):
 1. `POST /children/{id}/exports` returns `202 {"export_id":"exp_…","status":"pending"}`.
@@ -777,7 +834,7 @@ The family setting `usage_to_balance` defaults to **`off`**, which means usage i
 2. Compute `decided(D)`: the sum of minutes of auto requests for day D that were approved or denied.
 3. Compute `x = max(0, tracked(D) − decided(D))`.
 4. Act on x:
-   - **A pending auto request exists:** set its minutes to x and bump its `version`. If x = 0, withdraw it (`decision_source=system`).
+   - **A pending auto request exists:** set its minutes to x and bump its `version`. If x = 0, withdraw it (`decision_source=system`). It then keeps `minutes: 0` (M4).
    - **No pending auto request exists:** create one if x > 0.
 5. If usage drops below what was already decided, nothing is refunded. The parent can adjust the balance.
 
@@ -904,6 +961,8 @@ An auto-approval is recorded with `decision_source=auto_rule`. Anything created 
 3. The backend is **blocked** on D12 (stack) and D13 (identity provider).
 4. Merging any builder's work is blocked until CI exists.
 
+**Dev builds** (F6): agent builders test only on test OS accounts, never on a real child's account, including their own children's (section 3.4).
+
 **Agent state machine**
 1. Pair.
 2. Wait for confirmation, without collecting anything.
@@ -964,6 +1023,8 @@ An auto-approval is recorded with `decision_source=auto_rule`. Anything created 
 | D25 | Child session lifetime (items 9, 35) | `PROPOSED DEFAULT (pending owner)`: until revoked, or 90 days without use, so a lost tablet does not stay signed in forever. |
 | D26 | Pending child requests that are never decided (item 45) | `PROPOSED DEFAULT (pending owner)`: withdrawn after 30 days, then deleted under request retention. |
 | D27 | API domain (item 1) | `OWNER DECISION`. The contract keeps `api.example.invalid`. |
+| D28 | Category keys | `PROPOSED DEFAULT (pending owner)`: keep the nine keys and the `CategoryKey` enum as they are. The platform-to-category mapping tables are versioned separately (section 8). The research doc's "about 8 buckets" was only a suggestion. |
+| D29 | Apps that are not catalogued (item 51) | `PROPOSED DEFAULT (pending owner)`: drop the app's identity, not its time. In category mode such apps count as `other`. In app mode they go under `_other`, and only catalogued apps are named. Never-upload apps are dropped entirely. |
 
 ## 11. For a lawyer, before any real child's data
 
@@ -1046,7 +1107,25 @@ Item numbers are those in `screen-time/contract/README.md`.
 - The contents of the catalog and the never-upload list (research).
 - Whether the chosen identity provider supports `auth_time` (D13).
 
-**Contract changes the builder must make** to match rev 3.1:
+**Rev 3.2 additions**, from the round-3 reviews. These are text-only fixes.
+
+| # | Resolution | Sections updated | Status |
+|---|---|---|---|
+| F1 | Revoking with `delete_usage=true` also writes a `usage.delete` audit event with `device_id` and is announced to all parents. No `usage_deletion` record is created. | 3.5 | R |
+| F2a | Invite order: throttle, then code, then `already_in_family`. The residual risk is stated: a 409 shows an in-family adult that the code is valid. **Conflict:** the brief said this order "cannot reveal" validity, but it can. Checking `already_in_family` first would close that gap; left for the owner. | 2 | R (conflict noted) |
+| F2b | Code lookup is uniform and constant-time. | 2 | R |
+| F6 | Dev builds of agents never run on a real child's account. | 3.4, 8 | R |
+| M1 | `Idempotent-Replay: true` is returned on replays of child requests and adjustments, and declared for both. | 3 | R |
+| M2 | ChildRequest has a fixed field list that includes `version`. The example matches. | 3.3 | R |
+| M3 | A malformed pairing code gets `400 pairing_failed`, never `bad_request`. | 2 | R |
+| M4 | Auto requests can have `minutes ≥ 0`. A 0-minute request is always withdrawn; parents see it, the child app hides it. | 1, 3.3, 6 | R |
+| M5 | Deleting everything records the range from the earliest stored day to the later of the latest stored day and `today_local`. | 3.5 | R |
+| M6 | A usage-summary range over 31 days gets `400 bad_request`. | 3.2 | R |
+| S0 | Section 0 now says devices can rotate their token, and that deleting a child needs the owner plus RA. | 0 | R |
+| D28 | The nine category keys stay. | 1, 10 | PD |
+| D29 / 51 | Drop the app's identity, not its time (`other` / `_other`). The research doc is aligned. | 1, 3.1, 10, research doc | PD |
+
+**Contract changes the builder must make** to match rev 3.1 (rev 3.2 adds: in app mode, accept a key only if it is `_other` or in the catalog; `minutes ≥ 0` for auto requests; the ChildRequest field list; `Idempotent-Replay` on child requests and adjustments; `pairing_failed` for malformed codes):
 - the export media type becomes `application/json`;
 - the new error codes and the `error.balance_min` field;
 - pagination;
@@ -1055,6 +1134,8 @@ Item numbers are those in `screen-time/contract/README.md`.
 - the `invalid_key` reason.
 
 ## 13. Revision history
+
+**Revision 3.2 (2026-12-10)** contains small text-only fixes from the round-3 reviews: F1, F2a, F2b, F6, M1 to M6 and S0. It also adds D28 and D29 as proposed defaults, and aligns `docs/specs/research-app-categorisation.md` with D29. There is no redesign.
 
 **Revision 3.1 (2026-12-10)** is a patch for the contract builder's 48 items (section 12). It added sections 12 and 14. It also added D21 to D27, `auto_checked_at`, the `export` table, `GET /parents/me` and `POST /families/me/owner`. It replaced the flat 1500-minute limit with `day_length(D)`.
 
@@ -1149,3 +1230,14 @@ Change a rule in every section listed here, in the same pass.
 | Push payload is constant, with no id and no type | 6, 7 |
 | Pagination: `limit` (max 200), `cursor`, newest first | 3 (Basics), 3.5 |
 | Parent notified when usage permission changes to or from `revoked` | 3.1, 6 |
+| Every usage deletion, including revoke with `delete_usage`, is audited as `usage.delete` and announced to all parents | 3.5 |
+| `usage_deletion` records only child-wide deletions; deleting everything means earliest stored day to max(latest stored day, `today_local`) | 1, 3.1, 3.5 |
+| Invite order: throttle, then code, then `already_in_family`; uniform constant-time code lookup | 2 |
+| Malformed pairing code gets `400 pairing_failed` | 2 |
+| `Idempotent-Replay: true` on replays of uploads, child requests and adjustments | 3 (Basics), 3.1 |
+| ChildRequest fields, including `version`; no category or app fields | 3.3 |
+| Auto requests may have 0 minutes only when withdrawn; the child app hides them | 1, 3.3, 6 |
+| Child usage-summary: default 7 days, maximum 31, otherwise `400 bad_request` | 3.2 |
+| Dev agent builds never run on a real child's account | 3.4, 8 |
+| Nine fixed category keys (D28); identity dropped but time kept (`other` / `_other`, D29) | 1, 3.1, 10, research doc |
+| Devices: upload, read config, rotate token. Deleting a child needs owner + RA | 0, 3 tables, 4 |
