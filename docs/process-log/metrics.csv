@@ -11,3 +11,4 @@ date,project,chunk,agent,kind,duration_s,tokens,outcome,rework,notes
 2026-12-09,screen-time,usage-api-spec,architect,revision,208,102162,"revision 3 after round-2 reviews; not re-reviewed",1,"spec now about 730 lines"
 2026-12-10,screen-time,contract-slice,builder,build,352,155838,"contract v0.1.0 draft; validator green; 48 ambiguities found",0,"17 tool uses; found spec gaps no review caught"
 2026-12-10,screen-time,categorisation-research,researcher,research,59,49353,"sourced report; 14 tool uses; unverified items labelled",0,"fix to require real searches worked"
+2026-12-10,screen-time,contract-gaps,architect,revision,,,"spec patch 3.1: 39 of 48 resolved, 9 owner-dependent",0,"token figures not yet reported"
