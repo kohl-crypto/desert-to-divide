@@ -55,3 +55,10 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
 - Added 11 automatic triggers to `process-monitor.md`.
 - Created the daily scheduled task for the monitor (21:17 America/Denver). Limitation: connectors cannot be attached to scheduled tasks here, so its sessions have no Dremur tools; it records in git and skips Dremur-dependent triggers. Owner will revisit when Dremur sync is available.
 - Owner said to start building. Wave 1 started: contract slice (`screen-time/contract/`) by a builder. Later waves (agents, backend) depend on the frozen contract; backend still needs a stack and identity provider decision.
+
+## 2026-12-10: Contract slice built; spec gaps found by building
+- **Builder** wrote `screen-time/contract/` (OpenAPI 3.1, 52 operations; 6 fixture flows, 35 steps, all synthetic; validator). Redocly lint and fixture validation green; the validator catches a deliberately broken fixture but checks shapes only, not business rules.
+- **Finding:** building exposed 48 ambiguities that two review rounds missed (no pagination for the audit log, undefined success codes and rotate-token body, `delete_usage` on revoke cannot be implemented as written, "every pairing failure is 400" vs 429 throttling, brief said `expected_minutes` while the spec has `expected_version`). Lesson: a contract builder is a cheap, strong spec reviewer.
+- **Not done:** `categories.json` and `never-upload.json` (need research); contract is NOT frozen.
+- **In progress:** architect resolving the 48 items as spec patch 3.1; researcher checking on-device app categorisation to avoid a large central catalog.
+- **Cost:** builder 155,838 tokens, 352 s.
