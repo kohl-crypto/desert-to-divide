@@ -1,0 +1,173 @@
+{
+  "name": "06-consent-withdrawal",
+  "description": "Parent withdraws per-app consent (child reverts to category detail), then the owner withdraws base consent: devices are revoked and creating a child is refused.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "per-app consent granted",
+      "operationId": "grantConsent",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "scope": "per_app_detail",
+          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "method": "stub_dev",
+          "policy_version": "2026-12-draft"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "con_18bcb011-96b7-413f-ace2-8453e00f3f69",
+          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "scope": "per_app_detail",
+          "method": "stub_dev",
+          "policy_version": "2026-12-draft",
+          "parent_id": "par_b50f1a5f-87e4-4188-a285-971e0c744841",
+          "granted_at": "2026-12-09T10:00:00Z",
+          "withdrawn_at": null
+        }
+      }
+    },
+    {
+      "label": "turn on app detail without recent sign-in",
+      "operationId": "patchChild",
+      "request": {
+        "path_params": {
+          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "usage_detail": "app"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "reauth_required",
+            "message": "Please sign in again.",
+            "request_id": "req-example-11"
+          }
+        }
+      }
+    },
+    {
+      "label": "withdraw per-app consent",
+      "operationId": "withdrawPerAppConsent",
+      "request": {
+        "path_params": {
+          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "display_name": "Test Child A",
+          "avatar_emoji": null,
+          "age_band": "13_15",
+          "age_band_set_at": "2026-12-01T00:00:00Z",
+          "time_zone": "Europe/Tallinn",
+          "next_time_zone": null,
+          "next_time_zone_from": null,
+          "usage_detail": "category",
+          "config_version": 14,
+          "balance_min": 21,
+          "low_min": 15,
+          "high_min": 120,
+          "created_at": "2026-12-01T00:00:00Z"
+        }
+      }
+    },
+    {
+      "label": "withdraw base consent",
+      "operationId": "withdrawBaseConsent",
+      "request": {
+        "path_params": {
+          "id": "con_cce56b2a-8058-4685-8ff2-f858ef7c287d"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "label": "device sees revocation",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "device_revoked",
+            "message": "This device was revoked.",
+            "request_id": "req-example-12"
+          }
+        }
+      }
+    },
+    {
+      "label": "creating a child is refused",
+      "operationId": "createChild",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "display_name": "Test Child B",
+          "age_band": "under_13",
+          "time_zone": "Europe/Tallinn"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "consent_required",
+            "message": "Base consent is required.",
+            "request_id": "req-example-13"
+          }
+        }
+      }
+    },
+    {
+      "label": "stub_dev refused in production",
+      "operationId": "grantConsent",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "scope": "base",
+          "method": "stub_dev",
+          "policy_version": "2026-12-draft"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "consent_method_unavailable",
+            "message": "This consent method is not available here.",
+            "request_id": "req-example-14"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fixture envelope (synthetic data only)",
+  "type": "object",
+  "required": ["name", "description", "synthetic", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {"type": "string"},
+    "description": {"type": "string"},
+    "synthetic": {"const": true},
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["label", "operationId", "request", "response"],
+        "additionalProperties": false,
+        "properties": {
+          "label": {"type": "string"},
+          "operationId": {"type": "string"},
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path_params": {"type": "object"},
+              "query": {"type": "object"},
+              "headers": {"type": "object", "additionalProperties": {"type": "string"}},
+              "body": {}
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["status"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {"type": "integer", "minimum": 200, "maximum": 599},
+              "headers": {"type": "object", "additionalProperties": {"type": "string"}},
+              "body": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

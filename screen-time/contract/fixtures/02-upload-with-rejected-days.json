@@ -1,0 +1,205 @@
+{
+  "name": "02-upload-with-rejected-days",
+  "description": "One batch: today accepted, a day above 1500 minutes and a day outside the window rejected; then a batch built on a stale config_version is rejected whole.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "upload with per-day rejections",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "f60be86d-09d4-4a44-8a8a-ec0416923271"
+        },
+        "body": {
+          "batch_id": "f60be86d-09d4-4a44-8a8a-ec0416923271",
+          "seq": 214,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 47
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            },
+            {
+              "day": "2026-12-08",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 900
+                },
+                {
+                  "key": "video",
+                  "minutes": 800
+                }
+              ]
+            },
+            {
+              "day": "2026-12-01",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 5
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "f60be86d-09d4-4a44-8a8a-ec0416923271",
+          "accepted_days": [
+            "2026-12-09"
+          ],
+          "rejected_days": [
+            {
+              "day": "2026-12-08",
+              "reason": "value_out_of_range"
+            },
+            {
+              "day": "2026-12-01",
+              "reason": "out_of_window"
+            }
+          ],
+          "config": {
+            "config_version": 12,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "upload with stale config_version",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "204f3b37-c1df-49e4-b1d9-c541ed75f849"
+        },
+        "body": {
+          "batch_id": "204f3b37-c1df-49e4-b1d9-c541ed75f849",
+          "seq": 215,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 11,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 47
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "204f3b37-c1df-49e4-b1d9-c541ed75f849",
+          "accepted_days": [],
+          "rejected_days": [
+            {
+              "day": "2026-12-09",
+              "reason": "config_stale"
+            }
+          ],
+          "config": {
+            "config_version": 12,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "malformed body",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "a456103e-0952-4550-91a6-fe80263c1913"
+        },
+        "body": {
+          "batch_id": "a456103e-0952-4550-91a6-fe80263c1913",
+          "seq": 216,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "usage_invalid",
+            "message": "Body could not be processed.",
+            "request_id": "req-example-4"
+          }
+        }
+      }
+    }
+  ]
+}

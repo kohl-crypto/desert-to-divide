@@ -1,0 +1,123 @@
+{
+  "name": "05-token-rotation",
+  "description": "Device rotates its token. A retry with the old token returns the SAME new token. The first call with the new token invalidates the old one.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "rotate",
+      "operationId": "rotateDeviceToken",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "label": "retry rotate with old token, same result",
+      "operationId": "rotateDeviceToken",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "label": "old token still works before new one is used",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "config_version": 12,
+          "usage_detail": "category",
+          "time_zone": "Europe/Tallinn",
+          "next_time_zone": null,
+          "next_time_zone_from": null,
+          "upload_interval_sec": 3600,
+          "max_backfill_days": 7,
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "deleted_ranges": []
+        }
+      }
+    },
+    {
+      "label": "first use of new token",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "config_version": 12,
+          "usage_detail": "category",
+          "time_zone": "Europe/Tallinn",
+          "next_time_zone": null,
+          "next_time_zone_from": null,
+          "upload_interval_sec": 3600,
+          "max_backfill_days": 7,
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "deleted_ranges": []
+        }
+      }
+    },
+    {
+      "label": "old token now rejected",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "Token not recognised.",
+            "request_id": "req-example-9"
+          }
+        }
+      }
+    },
+    {
+      "label": "revoked device",
+      "operationId": "getDeviceConfig",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "device_revoked",
+            "message": "This device was revoked.",
+            "request_id": "req-example-10"
+          }
+        }
+      }
+    }
+  ]
+}

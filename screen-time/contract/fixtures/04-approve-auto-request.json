@@ -1,0 +1,186 @@
+{
+  "name": "04-approve-auto-request",
+  "description": "Parent loads the queue (auto spend request, 69 minutes, version 3). Another upload bumps it to version 4, so the first approve gets request_changed; the retry with the new version succeeds. The spec's field is expected_version (the brief said expected_minutes; see README).",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "load approval queue",
+      "operationId": "listFamilyRequests",
+      "request": {
+        "query": {
+          "status": "pending"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "req_370d460d-5a1b-40dc-818f-9996b7bf7ccd",
+              "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+              "type": "spend",
+              "minutes": 69,
+              "exercise_min": null,
+              "note": null,
+              "status": "pending",
+              "source": "auto_usage",
+              "usage_day": "2026-12-09",
+              "late": false,
+              "version": 3,
+              "decision_source": null,
+              "decided_by_parent_id": null,
+              "created_at": "2026-12-09T17:00:05Z",
+              "decided_at": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "approve a stale version",
+      "operationId": "approveRequest",
+      "request": {
+        "path_params": {
+          "id": "req_370d460d-5a1b-40dc-818f-9996b7bf7ccd"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "expected_version": 3
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "request_changed",
+            "message": "The request changed since you loaded it.",
+            "request_id": "req-example-7",
+            "current": {
+              "id": "req_370d460d-5a1b-40dc-818f-9996b7bf7ccd",
+              "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+              "type": "spend",
+              "minutes": 72,
+              "exercise_min": null,
+              "note": null,
+              "status": "pending",
+              "source": "auto_usage",
+              "usage_day": "2026-12-09",
+              "late": false,
+              "version": 4,
+              "decision_source": null,
+              "decided_by_parent_id": null,
+              "created_at": "2026-12-09T17:00:05Z",
+              "decided_at": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "approve current version",
+      "operationId": "approveRequest",
+      "request": {
+        "path_params": {
+          "id": "req_370d460d-5a1b-40dc-818f-9996b7bf7ccd"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "expected_version": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "req_370d460d-5a1b-40dc-818f-9996b7bf7ccd",
+          "status": "approved",
+          "balance_min": 21
+        }
+      }
+    },
+    {
+      "label": "approve a spend larger than balance",
+      "operationId": "approveRequest",
+      "request": {
+        "path_params": {
+          "id": "req_7225b38e-cde6-41cc-b996-e104168b4954"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "expected_version": 1
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "insufficient_balance",
+            "message": "Approving would make the balance negative.",
+            "request_id": "req-example-8"
+          }
+        }
+      }
+    },
+    {
+      "label": "deny and adjust: deny",
+      "operationId": "denyRequest",
+      "request": {
+        "path_params": {
+          "id": "req_7225b38e-cde6-41cc-b996-e104168b4954"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "expected_version": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "req_7225b38e-cde6-41cc-b996-e104168b4954",
+          "status": "denied",
+          "balance_min": 21
+        }
+      }
+    },
+    {
+      "label": "deny and adjust: adjust down to 0",
+      "operationId": "createAdjustment",
+      "request": {
+        "path_params": {
+          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL",
+          "Idempotency-Key": "e9d76c73-495a-4a0d-99e3-9e1f0076f8cc"
+        },
+        "body": {
+          "delta_min": -30,
+          "note": "Test adjustment"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "adj_cce56b2a-8058-4685-8ff2-f858ef7c287d",
+          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "parent_id": "par_b50f1a5f-87e4-4188-a285-971e0c744841",
+          "delta_min": -30,
+          "applied_delta_min": -21,
+          "balance_min": 0,
+          "note": "Test adjustment",
+          "created_at": "2026-12-09T18:00:00Z"
+        }
+      }
+    }
+  ]
+}

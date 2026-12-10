@@ -1,0 +1,308 @@
+{
+  "name": "03-offline-replay",
+  "description": "The agent sends a batch, loses the response, retries the identical batch (replay with current config), then a changed body under the same key conflicts. After a 2xx the next batch uses a new batch_id and seq+1.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "first send",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+        },
+        "body": {
+          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "seq": 300,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 47
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "accepted_days": [
+            "2026-12-09"
+          ],
+          "rejected_days": [],
+          "config": {
+            "config_version": 12,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "retry, identical body, server config moved on",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+        },
+        "body": {
+          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "seq": 300,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 47
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Idempotent-Replay": "true"
+        },
+        "body": {
+          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "accepted_days": [
+            "2026-12-09"
+          ],
+          "rejected_days": [],
+          "config": {
+            "config_version": 13,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "same key, different body",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+        },
+        "body": {
+          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "seq": 300,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 50
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "idempotency_conflict",
+            "message": "Idempotency key reused with a different body.",
+            "request_id": "req-example-5"
+          }
+        }
+      }
+    },
+    {
+      "label": "next batch, new id, seq+1, new config_version",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0"
+        },
+        "body": {
+          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "seq": 301,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 13,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 50
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            },
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "accepted_days": [
+            "2026-12-09",
+            "2026-12-10"
+          ],
+          "rejected_days": [],
+          "config": {
+            "config_version": 13,
+            "usage_detail": "category",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "upload_interval_sec": 3600,
+            "max_backfill_days": 7,
+            "catalog_version": "2026-12-01",
+            "never_upload_version": "2026-12-01",
+            "deleted_ranges": []
+          }
+        }
+      }
+    },
+    {
+      "label": "upload rate limit",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0"
+        },
+        "body": {
+          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "seq": 301,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 13,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 50
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            },
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Retry-After": "120"
+        },
+        "body": {
+          "error": {
+            "code": "rate_limited",
+            "message": "Upload limit reached.",
+            "request_id": "req-example-6"
+          }
+        }
+      }
+    }
+  ]
+}
