@@ -62,3 +62,10 @@ Dremur: project "Screen Time" in the Kohllaun workspace (shared with Gina).
 - **Not done:** `categories.json` and `never-upload.json` (need research); contract is NOT frozen.
 - **In progress:** architect resolving the 48 items as spec patch 3.1; researcher checking on-device app categorisation to avoid a large central catalog.
 - **Cost:** builder 155,838 tokens, 352 s.
+
+## 2026-12-10: Round 3 reviews (final allowed round) and decisions
+- **Contract v0.2.0** committed (54 operations, 8 fixture flows, validator green). Placeholder `categories.json` / `never-upload.json` added with no curated content.
+- **Round 3, design review:** fix first. 17 operations spot-checked against the spec, all match. 8 small mismatches (idempotent-replay header on child requests, narrower child-facing type, `pairing_failed` for malformed codes, 0-minute auto requests, `deleted_ranges` for delete-all, 31-day summary error code, README version, missing fixtures). One blocker: the category key set (README item 50).
+- **Round 3, privacy review:** ok to build collectors against the stub consent with fake data only. F1: revoking a device with usage deletion must also emit `usage.delete` in the audit log. F2: pairing error ordering and constant-time lookup. F3: the research doc contradicts itself on unclassified apps. Fixtures are clean (no real-looking data).
+- **Orchestrator decisions (proposed defaults pending owner):** D28 keep the spec's nine category keys; D29 for unclassified apps drop the identity, not the time (category mode: `other`; app mode: `_other`; never-upload apps dropped entirely).
+- **Review cap reached (3 rounds).** No fourth review round; remaining fixes are mechanical: architect patch 3.2, then builder contract v0.2.1, validated by the script. Then freeze and start the Android, Windows and macOS collectors.

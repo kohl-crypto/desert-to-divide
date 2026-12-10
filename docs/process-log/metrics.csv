@@ -13,3 +13,4 @@ date,project,chunk,agent,kind,duration_s,tokens,outcome,rework,notes
 2026-12-10,screen-time,categorisation-research,researcher,research,59,49353,"sourced report; 14 tool uses; unverified items labelled",0,"fix to require real searches worked"
 2026-12-10,screen-time,contract-gaps,architect,revision,398,183308,"spec patch 3.1: 39 of 48 resolved, 9 owner-dependent",0,"67 tool uses; most expensive architect run so far"
 2026-12-10,screen-time,contract-gaps,builder,build,232,225438,"contract v0.2.0; validator green; 54 operations, 8 fixture flows",0,"11 tool uses; 225k tokens is cumulative-resume heavy"
+2026-12-10,screen-time,contract-gaps,privacy-reviewer,review,52,65486,"round 3: ok to build collectors with stub; 1 fix (F1 audit gap)",0,"no shell, compared documents by reading"
