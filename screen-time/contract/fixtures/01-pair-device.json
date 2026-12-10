@@ -1,6 +1,6 @@
 {
   "name": "01-pair-device",
-  "description": "Parent issues a pairing code for Test Child A; the agent pairs; config is refused until the parent confirms.",
+  "description": "Parent issues a pairing code for Test Child A; the agent pairs; config is refused until the parent confirms. Throttling (429) is checked before the code; every code failure is the same 400.",
   "synthetic": true,
   "steps": [
     {
@@ -8,7 +8,7 @@
       "operationId": "createPairingCode",
       "request": {
         "path_params": {
-          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+          "id": "chd_t66pj2tsgxik4dep5gvy"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
@@ -18,16 +18,17 @@
         "status": 201,
         "body": {
           "code": "K7QM-3XRP",
-          "expires_at": "2026-12-09T09:10:00Z"
+          "expires_at": "2026-12-09T09:10:00Z",
+          "child_id": "chd_t66pj2tsgxik4dep5gvy"
         }
       }
     },
     {
-      "label": "agent pairs",
+      "label": "agent pairs (dash/case optional on input)",
       "operationId": "pairDevice",
       "request": {
         "body": {
-          "code": "K7QM-3XRP",
+          "code": "k7qm3xrp",
           "platform": "windows",
           "agent_version": "1.0.0",
           "label": "Test Family PC",
@@ -37,7 +38,7 @@
       "response": {
         "status": 201,
         "body": {
-          "device_id": "dev_b397ee2b-3dac-46d0-b87d-00c96d77f071",
+          "device_id": "dev_6ayyu3r2uzcwyomh6rwg",
           "device_token": "dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
           "status": "pending_confirm"
         }
@@ -63,11 +64,74 @@
       }
     },
     {
+      "label": "pending device cannot upload",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "11111111-1111-4111-8111-111111111111"
+        },
+        "body": {
+          "batch_id": "11111111-1111-4111-8111-111111111111",
+          "seq": 1,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 12,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "device_not_confirmed",
+            "message": "Device is waiting for a parent to confirm it.",
+            "request_id": "req-example-1b"
+          }
+        }
+      }
+    },
+    {
+      "label": "pending device cannot rotate",
+      "operationId": "rotateDeviceToken",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "device_not_confirmed",
+            "message": "Device is waiting for a parent to confirm it.",
+            "request_id": "req-example-1c"
+          }
+        }
+      }
+    },
+    {
       "label": "parent sees pending device",
       "operationId": "listChildDevices",
       "request": {
         "path_params": {
-          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+          "id": "chd_t66pj2tsgxik4dep5gvy"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
@@ -78,8 +142,8 @@
         "body": {
           "items": [
             {
-              "id": "dev_b397ee2b-3dac-46d0-b87d-00c96d77f071",
-              "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+              "id": "dev_6ayyu3r2uzcwyomh6rwg",
+              "child_id": "chd_t66pj2tsgxik4dep5gvy",
               "platform": "windows",
               "label": "Test Family PC",
               "os_account_hint": "testchilda",
@@ -99,7 +163,7 @@
       "operationId": "confirmDevice",
       "request": {
         "path_params": {
-          "id": "dev_b397ee2b-3dac-46d0-b87d-00c96d77f071"
+          "id": "dev_6ayyu3r2uzcwyomh6rwg"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
@@ -108,8 +172,8 @@
       "response": {
         "status": 200,
         "body": {
-          "id": "dev_b397ee2b-3dac-46d0-b87d-00c96d77f071",
-          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "id": "dev_6ayyu3r2uzcwyomh6rwg",
+          "child_id": "chd_t66pj2tsgxik4dep5gvy",
           "platform": "windows",
           "label": "Test Family PC",
           "os_account_hint": null,
@@ -169,7 +233,7 @@
       }
     },
     {
-      "label": "brute force throttle",
+      "label": "throttled before the code is checked",
       "operationId": "pairDevice",
       "request": {
         "body": {

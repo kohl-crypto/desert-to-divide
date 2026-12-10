@@ -1,868 +1,1872 @@
 openapi: 3.1.0
 info:
   title: Earn It usage reporting API
-  version: 0.1.0
+  version: 0.2.0
   summary: Contract slice (slice 0) for the Screen Time usage-reporting system.
-  description: |
-    Source of truth: `docs/specs/usage-reporting-api.md` revision 3. Section references such as
-    "spec 3.1" point at that document. Anything the spec does not define is listed in
-    `README.md` under "Ambiguities"; where this file had to choose, the schema carries
-    `x-spec-gap` with the README item number.
-
-    LEGAL GATE: no real child's data may be collected until a lawyer signs off (spec section 11).
-    The `stub_dev` consent method exists only when `ENV != production`.
-
-    Rate limits (spec 5) are listed per operation in `x-rate-limit`. Every limited operation can
-    return `429 rate_limited` with `Retry-After`.
+  description: "Source of truth: `docs/specs/usage-reporting-api.md` revision 3.1. Section references such as\n\"spec 3.1\" point at that document.\
+    \ Anything the spec does not define is listed in\n`README.md` under \"Ambiguities\"; where this file had to choose, the schema carries\n`x-spec-gap`\
+    \ with the README item number.\n\nLEGAL GATE: no real child's data may be collected until a lawyer signs off (spec section 11).\nThe `stub_dev`\
+    \ consent method exists only when `ENV != production`.\n\nRate limits (spec 5) are listed per operation in `x-rate-limit`. Every limited operation\
+    \ can\nreturn `429 rate_limited` with `Retry-After`.\n\n\n    v0.2.0 applies spec revision 3.1 (section 12). `x-owner-decision` marks schemas\
+    \ that implement a PROPOSED DEFAULT or an OWNER DECISION (D-numbers in spec section 10); builders implement the default."
   license:
     name: Proprietary (internal draft)
     identifier: LicenseRef-Internal
 servers:
-  - url: https://api.example.invalid/v1
-    description: Placeholder. Spec 3 says `https://api.<domain>/v1`; the domain is not chosen.
+- url: https://api.example.invalid/v1
+  description: Placeholder. Spec 3 says `https://api.<domain>/v1`; the domain is not chosen.
+  x-owner-decision:
+    id: D27
+    status: OWNER DECISION
+    default: Domain unchosen; placeholder api.example.invalid. Paths are relative to /v1 (item 1).
 security: []
 tags:
-  - name: family
-    description: Family, consent, parents, settings, reminders, push tokens
-  - name: children
-    description: Children and child sessions
-  - name: devices
-    description: Device pairing, config, token rotation, usage upload
-  - name: usage
-    description: Usage reads, deletion and export
-  - name: requests
-    description: Earn/spend requests, approvals, adjustments
-  - name: catalog
-    description: Public catalogs
-  - name: audit
-    description: Audit log
-
+- name: family
+  description: Family, consent, parents, settings, reminders, push tokens
+- name: children
+  description: Children and child sessions
+- name: devices
+  description: Device pairing, config, token rotation, usage upload
+- name: usage
+  description: Usage reads, deletion and export
+- name: requests
+  description: Earn/spend requests, approvals, adjustments
+- name: catalog
+  description: Public catalogs
+- name: audit
+  description: Audit log
 paths:
   /families:
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: createFamily
       summary: Create a family; the caller becomes its owner
-      description: Role is any signed-in adult (not yet in a family).
-      security: [{parentSession: []}]
+      description: 'Role: any signed-in adult not yet in a family. `409 already_in_family` otherwise. One family per adult.'
+      security:
+      - parentSession: []
       responses:
-        '201': {description: Family created, content: {application/json: {schema: {$ref: '#/components/schemas/Family'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Family created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Family'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D23
+        status: PROPOSED DEFAULT (pending owner)
+        default: One family per adult for v1.
   /families/me/consent:
     get:
-      tags: [family]
+      tags:
+      - family
       operationId: listConsent
       summary: List consent records (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Consent records, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Consent'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Consent records
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: grantConsent
       summary: Grant consent (role O)
-      description: '`method=stub_dev` is refused with `403 consent_method_unavailable` when ENV is production (spec 3.4).'
-      security: [{parentSession: []}]
+      description: Owner only (D5). `child_id` required for `per_app_detail`, forbidden for `base` (else 400 bad_request). `stub_dev` is refused
+        with `403 consent_method_unavailable` when ENV is production.
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ConsentGrant'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentGrant'
       responses:
-        '201': {description: Consent granted, content: {application/json: {schema: {$ref: '#/components/schemas/Consent'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Consent granted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D5
+        status: PROPOSED DEFAULT (pending owner and lawyer L6)
+        default: Owner grants; any parent withdraws per-app; owner withdraws base.
   /families/me/consent/{id}:
     delete:
-      tags: [family]
+      tags:
+      - family
       operationId: withdrawBaseConsent
       summary: Withdraw base consent (role O). Deletes all children's data immediately (spec 3.4, D16)
-      description: |
-        Revokes every device and child session and deletes all children's data. The family keeps
+      description: 'Revokes every device and child session and deletes all children''s data. The family keeps
+
         its parents and settings; only a `consent_proof` record remains. The app offers an export first
+
         (client behaviour, not enforced by the server).
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+
+
+
+        Base consent only: a `per_app_detail` id gets `400 bad_request` (item 29).'
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Withdrawn and data deleted}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Withdrawn and data deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D16
+        status: PROPOSED DEFAULT (pending owner and lawyer L5)
+        default: Export offered, then immediate deletion.
   /children/{id}/consent/per-app:
     delete:
-      tags: [children]
+      tags:
+      - children
       operationId: withdrawPerAppConsent
-      summary: Withdraw per-app consent for one child (role P). Reverts the child to category detail
+      summary: Withdraw per-app consent for one child (any active parent). Reverts the child to category detail
       description: App rows converted to category totals, app rows and unused labels deleted, `config_version` bumped (spec 3.4).
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Child after reverting to category detail, content: {application/json: {schema: {$ref: '#/components/schemas/Child'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Withdrawn; child reverted to category detail, config_version bumped
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D5
+        status: PROPOSED DEFAULT (pending owner and lawyer L6)
+        default: Any parent may withdraw per-app.
   /families/me/settings:
     get:
-      tags: [family]
+      tags:
+      - family
       operationId: getFamilySettings
       summary: Read family settings (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Settings, content: {application/json: {schema: {$ref: '#/components/schemas/FamilySettings'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilySettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     put:
-      tags: [family]
+      tags:
+      - family
       operationId: putFamilySettings
       summary: Replace family settings (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/FamilySettings'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FamilySettings'
       responses:
-        '200': {description: Settings, content: {application/json: {schema: {$ref: '#/components/schemas/FamilySettings'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilySettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /families/me/invites:
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: createInvite
       summary: Invite another parent (role O)
-      x-rate-limit: 10 per hour per parent (shared with pairing codes)
-      security: [{parentSession: []}]
+      x-rate-limit: 10 per hour per parent (its own bucket)
+      security:
+      - parentSession: []
       responses:
-        '201': {description: Invite code, content: {application/json: {schema: {$ref: '#/components/schemas/CodeIssued'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Invite code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeIssued'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D21
+        status: PROPOSED DEFAULT (pending owner)
+        default: 'Family limits: 409 limit_reached'
   /invites/accept:
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: acceptInvite
       summary: Accept an invite (signed-in adult)
-      description: Every failure is `400 invite_failed`. The new parent is `pending_confirm` until the owner confirms.
+      description: Every CODE failure is `400 invite_failed`. Throttling (429) is checked BEFORE the code is looked at, so a 429 reveals nothing
+        about any code. Input is normalised (uppercase, dashes and spaces removed). The new parent is `pending_confirm` until the owner confirms
+        (`GET /parents/me` shows status).
       x-rate-limit: 10 failures per hour per account and per IP
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [code], additionalProperties: false, properties: {code: {$ref: '#/components/schemas/Code'}}}}}
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              additionalProperties: false
+              properties:
+                code:
+                  $ref: '#/components/schemas/Code'
       responses:
-        '200': {description: Joined as pending parent, content: {application/json: {schema: {$ref: '#/components/schemas/Parent'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Joined as pending_confirm parent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D23
+        status: PROPOSED DEFAULT (pending owner)
+        default: 409 already_in_family.
   /families/me/parents:
     get:
-      tags: [family]
+      tags:
+      - family
       operationId: listParents
       summary: List parents (role P; also allowed for a parent in pending_confirm)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Parents, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Parent'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Parents
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Parent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /families/me/parents/{id}/confirm:
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: confirmParent
       summary: Confirm an invited parent (role O)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Parent now active, content: {application/json: {schema: {$ref: '#/components/schemas/Parent'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Parent now active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /families/me/parents/{id}:
     delete:
-      tags: [family]
+      tags:
+      - family
       operationId: removeParent
       summary: Remove a parent (role O, or the parent themself). Hard delete with tombstone
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Removed}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      description: 'Owner or the parent themself. The owner cannot remove themself: `409 last_owner` (transfer ownership first, or delete the
+        family). Hard delete with tombstone.'
   /families/me:
     delete:
-      tags: [family]
+      tags:
+      - family
       operationId: deleteFamily
       summary: Delete the family (role O + recent authentication). Hard delete
       x-requires-recent-auth: true
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '204': {description: Family deleted}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Family deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /parents/me/notification-settings:
     put:
-      tags: [family]
+      tags:
+      - family
       operationId: putNotificationSettings
       summary: Set push on/off and alert types (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/NotifyPrefs'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyPrefs'
       responses:
-        '200': {description: Saved, content: {application/json: {schema: {$ref: '#/components/schemas/NotifyPrefs'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyPrefs'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /parents/me/push-tokens:
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: registerPushToken
       summary: Register a push token (role P). Re-registering returns the same id
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [provider, token], additionalProperties: false, properties: {provider: {type: string, enum: [fcm, apns]}, token: {type: string, minLength: 1, maxLength: 4096, x-spec-gap: 'README 44'}}}}}
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - provider
+              - token
+              additionalProperties: false
+              properties:
+                provider:
+                  type: string
+                  enum:
+                  - fcm
+                  - apns
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
       responses:
-        '200': {description: Already registered (same id), content: {application/json: {schema: {$ref: '#/components/schemas/PushToken'}}}}
-        '201': {description: Newly registered, content: {application/json: {schema: {$ref: '#/components/schemas/PushToken'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Already registered (same id)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushToken'
+        '201':
+          description: Newly registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D21
+        status: PROPOSED DEFAULT (pending owner)
+        default: 'Family limits: 409 limit_reached'
+      description: 'New token: 201. Same token again: 200 with the same id. `apns` is for the parent app on iPhone.'
   /parents/me/push-tokens/{id}:
     delete:
-      tags: [family]
+      tags:
+      - family
       operationId: deletePushToken
       summary: Remove a push token (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Removed}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /families/me/reminders:
     get:
-      tags: [family]
+      tags:
+      - family
       operationId: listReminders
       summary: List reminders (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Reminders, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Reminder'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Reminders
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Reminder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     post:
-      tags: [family]
+      tags:
+      - family
       operationId: createReminder
       summary: Create a reminder (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ReminderInput'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderInput'
       responses:
-        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Reminder'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D21
+        status: PROPOSED DEFAULT (pending owner)
+        default: 'Family limits: 409 limit_reached'
   /reminders/{id}:
     patch:
-      tags: [family]
+      tags:
+      - family
       operationId: patchReminder
       summary: Change a reminder (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ReminderPatch'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderPatch'
       responses:
-        '200': {description: Updated, content: {application/json: {schema: {$ref: '#/components/schemas/Reminder'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reminder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     delete:
-      tags: [family]
+      tags:
+      - family
       operationId: deleteReminder
       summary: Delete a reminder (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Deleted}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
-
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children:
     get:
-      tags: [children]
+      tags:
+      - children
       operationId: listChildren
       summary: List children with balance, zone and device count (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Children, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/ChildSummary'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Children
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChildSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     post:
-      tags: [children]
+      tags:
+      - children
       operationId: createChild
       summary: Add a child (role P; base consent required)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ChildCreate'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChildCreate'
       responses:
-        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Child'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Child'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D24
+        status: PROPOSED DEFAULT (pending owner)
+        default: balance_min starts at 0; low_min 30, high_min 180.
+      description: Role P; base consent required (else 403 consent_required). `usage_detail` cannot be set here (always `category`). `409 limit_reached`
+        over the family limit (8 children; D21).
+      x-limits:
+        id: D21
+        status: PROPOSED DEFAULT (pending owner)
+        default: 8 children, 4 parents, 10 active devices per child, 20 reminders, 10 push tokens per parent
   /children/{id}:
     get:
-      tags: [children]
+      tags:
+      - children
       operationId: getChild
       summary: One child, in full (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Child, content: {application/json: {schema: {$ref: '#/components/schemas/Child'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Child
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Child'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     patch:
-      tags: [children]
+      tags:
+      - children
       operationId: patchChild
       summary: Change name, emoji, age_band, time_zone, thresholds or usage_detail (role P)
-      description: |
-        `usage_detail: app` requires recent authentication and a `per_app_detail` consent for that child
-        (otherwise `401 reauth_required` or `403 consent_required`). It bumps `config_version`.
-        A `time_zone` change sets `next_time_zone` and `next_time_zone_from = today_local + 1` and bumps `config_version` (spec 3.6).
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      description: RA is required only when setting `usage_detail` to `app` (else 401 reauth_required); that also needs an active `per_app_detail`
+        consent for the child (else 403 consent_required) and bumps config_version. `time_zone` sets next_time_zone and next_time_zone_from =
+        today_local + 1 (old zone), bumps config_version; a second PATCH replaces it, and setting time_zone to the current zone cancels it (item
+        31).
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ChildPatch'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChildPatch'
       responses:
-        '200': {description: Updated, content: {application/json: {schema: {$ref: '#/components/schemas/Child'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Child'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     delete:
-      tags: [children]
+      tags:
+      - children
       operationId: deleteChild
       summary: Delete a child (role O + recent authentication). Hard delete with tombstone (D5)
       x-requires-recent-auth: true
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Deleted}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/{id}/sessions:
     post:
-      tags: [children]
+      tags:
+      - children
       operationId: createChildSession
       summary: Create a child session, "Hand this device to Mia" (role P; base consent required)
-      x-rate-limit: 10 per hour per parent (code issuing)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      x-rate-limit: 10 per hour per parent (its own bucket)
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '201': {description: Session created. The token is shown once, content: {application/json: {schema: {$ref: '#/components/schemas/ChildSessionCreated'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Session created. The token is shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildSessionCreated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      description: Role P; base consent required. The child token works until revoked or 90 days unused (`401 session_ended`, D25). No refresh
+        token.
     get:
-      tags: [children]
+      tags:
+      - children
       operationId: listChildSessions
       summary: List child sessions (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - &id001
+        $ref: '#/components/parameters/Limit'
+      - &id002
+        $ref: '#/components/parameters/Cursor'
       responses:
-        '200': {description: Sessions, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/ChildSession'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildSessionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /child-sessions/{id}:
     delete:
-      tags: [children]
+      tags:
+      - children
       operationId: deleteChildSession
       summary: End a child session (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '204': {description: Ended}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Ended
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/{id}/pairing-codes:
     post:
-      tags: [devices]
+      tags:
+      - devices
       operationId: createPairingCode
       summary: Issue a pairing code (role P; base consent required)
       description: Valid 10 minutes, single use. Issuing a new code invalidates the previous one.
-      x-rate-limit: 10 per hour per parent
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      x-rate-limit: 10 per hour per parent (its own bucket)
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '201': {description: Code issued, content: {application/json: {schema: {$ref: '#/components/schemas/CodeIssued'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Code issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeIssued'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /devices/pair:
     post:
-      tags: [devices]
+      tags:
+      - devices
       operationId: pairDevice
       summary: Pair a device with a code (no auth)
-      description: |
-        Every failure returns `400 pairing_failed`. The response carries no config, time zone or settings.
-        The device is `pending_confirm` and must not collect usage until confirmed. Unconfirmed after 24 hours:
-        deleted, and its token then gets `401 unauthorized`.
-      x-rate-limit: |
-        10 failures per hour per IP. Above 500 failures per hour across all IPs, all pairing is capped at
-        100 attempts per minute and operators are alerted.
+      description: 'Throttling is checked BEFORE the code: a throttled caller gets `429 rate_limited` (reveals nothing about any code). Every
+        code failure (wrong, expired, used, malformed) is the same `400 pairing_failed`. No config, time zone or settings in the response; the
+        device is `pending_confirm` and must not collect usage. Unconfirmed after 24 h: deleted, token then gets `401 unauthorized`.'
+      x-rate-limit: '10 failures per hour per IP. Above 500 failures per hour across all IPs: all pairing capped at 100 attempts per minute, operators
+        alerted.'
       security: []
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/PairRequest'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairRequest'
       responses:
-        '201': {description: Paired (pending confirmation), content: {application/json: {schema: {$ref: '#/components/schemas/PairResponse'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Paired (pending confirmation)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /devices/{id}/confirm:
     post:
-      tags: [devices]
+      tags:
+      - devices
       operationId: confirmDevice
       summary: Confirm a paired device (role P). Sets os_account_hint to null
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Device now active, content: {application/json: {schema: {$ref: '#/components/schemas/Device'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Device now active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D21
+        status: PROPOSED DEFAULT (pending owner)
+        default: 'Family limits: 409 limit_reached'
+      description: Confirm a paired device (role P). Sets os_account_hint to null. `409 limit_reached` over 10 active devices per child (D21).
   /children/{id}/devices:
     get:
-      tags: [devices]
+      tags:
+      - devices
       operationId: listChildDevices
       summary: List a child's devices (role P)
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Devices, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Device'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      description: Size-bounded list (no cursor).
   /devices/{id}:
     delete:
-      tags: [devices]
+      tags:
+      - devices
       operationId: revokeDevice
       summary: Revoke a device, optionally deleting its usage (role P)
-      description: Kills the current and the pending token. With `delete_usage=true`, behaves like deleting that device's usage (usage_deletion record, config_version bump).
-      security: [{parentSession: []}]
+      description: Kills the current and pending token. `delete_usage` defaults to false. With `delete_usage=true` the device's usage rows are
+        deleted and auto requests recomputed under the child lock; NO usage_deletion record is written and config_version is NOT bumped (item
+        43).
+      security:
+      - parentSession: []
       parameters:
-        - $ref: '#/components/parameters/IdPath'
-        - {name: delete_usage, in: query, required: false, schema: {type: boolean, default: false}}
+      - $ref: '#/components/parameters/IdPath'
+      - name: delete_usage
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
-        '204': {description: Revoked}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /devices/me/usage-batches:
     post:
-      tags: [devices, usage]
+      tags:
+      - devices
+      - usage
       operationId: uploadUsageBatch
       summary: Upload a usage batch (role D)
-      description: |
-        `minutes` is the running total for that day on that device, rounded down; the server never adds values.
-        Highest `seq` wins per (device, day, kind, key). A day replaces the stored list for that day.
-        Whole days only; at most 8 days per batch; at most 150 items per day in app mode (149 largest + `_other`).
-        `Idempotency-Key` must equal `batch_id`, scoped per device.
+      description: '`minutes` is a running total (never added). Highest `seq` wins per (device, day, kind, key); a day replaces the stored list;
+        a stored key missing from the batch is zeroed only if its source_seq is lower than the batch seq. A seq <= last_seq is still processed
+        under that rule; gaps are allowed. Whole days only, 1-8 days, at most 150 items per day (149 largest + `_other`).
 
-        Replay (same key, same body): `200` with the stored `accepted_days`/`rejected_days`, the CURRENT
-        `config`, and header `Idempotent-Replay: true`. Same key, different body: `409 idempotency_conflict`.
 
-        If any of `config_version`, `catalog_version`, `never_upload_version` is older than the server's, every
-        day is rejected with `config_stale` (still HTTP 200). `422 usage_invalid` only when the whole body is malformed.
-        Body limit 512 KB (`413 payload_too_large`).
-      x-rate-limit: 30 per hour per device
-      security: [{deviceToken: []}]
-      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+        Order of checks: (1) auth/device status (401 unauthorized, 401 device_revoked, 403 device_not_confirmed); (2) idempotency lookup, replay
+        answered here with the stored result, the CURRENT config and `Idempotent-Replay: true`; same key with different body 409 idempotency_conflict;
+        (3) whole-body validation (422 usage_invalid; 413 over 512 KB); (4) config check: any of config_version/catalog_version/never_upload_version
+        DIFFERENT from the server (older or newer) rejects every day `config_stale` with HTTP 200; (5) per-day checks. Upload keys are forgotten
+        after 8 days.
+
+
+        Window: days in [today_local - 7, today_local + 1].'
+      x-rate-limit: 30 per hour per device (pending devices too)
+      security:
+      - deviceToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/UsageBatch'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsageBatch'
       responses:
         '200':
           description: Batch processed (possibly with rejected days) or replayed
           headers:
-            Idempotent-Replay: {description: 'Present with value `true` on a replay.', schema: {type: string, enum: ['true']}}
-            X-Request-Id: {$ref: '#/components/headers/XRequestId'}
-          content: {application/json: {schema: {$ref: '#/components/schemas/UsageBatchResult'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '413': {$ref: '#/components/responses/PayloadTooLarge'}
-        '422': {$ref: '#/components/responses/UsageInvalid'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+            Idempotent-Replay:
+              description: Present with value `true` on a replay.
+              schema:
+                type: string
+                enum:
+                - 'true'
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageBatchResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/UsageInvalid'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /devices/me/config:
     get:
-      tags: [devices]
+      tags:
+      - devices
       operationId: getDeviceConfig
       summary: Read the device's config (role D, confirmed devices only)
       description: Until confirmation, `403 device_not_confirmed`; the agent keeps polling every 5 minutes.
-      x-rate-limit: 20 per hour per device
-      security: [{deviceToken: []}]
+      x-rate-limit: 20 per hour per device (pending or active)
+      security:
+      - deviceToken: []
       responses:
-        '200': {description: Config, content: {application/json: {schema: {$ref: '#/components/schemas/DeviceConfig'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /devices/me/rotate-token:
     post:
-      tags: [devices]
+      tags:
+      - devices
       operationId: rotateDeviceToken
       summary: Rotate the device token (role D). Idempotent
-      description: |
-        Retrying with the old token before the new one is used returns the SAME new token. The first call with the new
-        token invalidates the old. If the new token is never used, the old keeps working and the pending one is
-        discarded after 30 days. Agents rotate every 90 days.
-      security: [{deviceToken: []}]
+      description: 'Idempotent, no Idempotency-Key needed. A retry with the old token before the new one is used returns the SAME body. First
+        call with the new token invalidates the old; unused pending token discarded after 30 days. Pending device: `403 device_not_confirmed`.'
+      security:
+      - deviceToken: []
       responses:
-        '200': {description: New token, content: {application/json: {schema: {$ref: '#/components/schemas/RotateResponse'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: New token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RotateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-rate-limit: 10 per day per device
   /catalog/categories:
     get:
-      tags: [catalog]
+      tags:
+      - catalog
       operationId: getCategoriesCatalog
       summary: Public category catalog (no auth)
       security: []
       responses:
-        '200': {description: Catalog, content: {application/json: {schema: {$ref: '#/components/schemas/CategoriesCatalog'}}}}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoriesCatalog'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /catalog/never-upload:
     get:
-      tags: [catalog]
+      tags:
+      - catalog
       operationId: getNeverUploadCatalog
       summary: Public never-upload list (no auth)
       security: []
       responses:
-        '200': {description: List, content: {application/json: {schema: {$ref: '#/components/schemas/NeverUploadCatalog'}}}}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
-
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NeverUploadCatalog'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/{id}/usage:
     get:
-      tags: [usage]
+      tags:
+      - usage
       operationId: getChildUsage
       summary: Parent reads usage (role P). Every read is audited
-      x-rate-limit: 120 per minute (parent reads)
-      security: [{parentSession: []}]
+      x-rate-limit: 120 per minute per parent (all parent GETs)
+      security:
+      - parentSession: []
       parameters:
-        - $ref: '#/components/parameters/IdPath'
-        - {name: from, in: query, required: true, schema: {$ref: '#/components/schemas/Day'}}
-        - {name: to, in: query, required: true, schema: {$ref: '#/components/schemas/Day'}, description: 'Range at most 92 days.'}
-        - {name: group, in: query, required: false, schema: {type: string, enum: [key, device, day]}}
+      - $ref: '#/components/parameters/IdPath'
+      - name: from
+        in: query
+        required: false
+        description: Default to - 6. Inclusive.
+        schema:
+          $ref: '#/components/schemas/Day'
+      - name: to
+        in: query
+        required: false
+        description: 'Default today_local. Inclusive. from > to, or more than 92 days: 400 bad_request.'
+        schema:
+          $ref: '#/components/schemas/Day'
+      - name: group
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - key
+          - device
+          - day
+          default: key
       responses:
-        '200': {description: Usage, content: {application/json: {schema: {$ref: '#/components/schemas/UsageRead'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageRead'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      description: 'Every read is audited (`usage.read`). Days with no data are left out. `group=key`: days[].items. `group=day`: days[] without
+        items. `group=device`: `by_device` replaces `days`.'
     delete:
-      tags: [usage]
+      tags:
+      - usage
       operationId: deleteChildUsage
       summary: Delete usage in a date range (role P + recent authentication)
-      description: Permanent. Writes a `usage_deletion` record, bumps `config_version`, withdraws pending auto requests for those days. Decided requests and balances unchanged.
+      description: Permanent. Deletes rows for all the child's devices, writes a `usage_deletion` record, bumps config_version, then recomputes
+        auto requests under the child lock (pending ones with tracked(D)=0 are withdrawn). Decided requests and balances unchanged. 204.
       x-requires-recent-auth: true
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       parameters:
-        - $ref: '#/components/parameters/IdPath'
-        - {name: from, in: query, required: true, schema: {$ref: '#/components/schemas/Day'}}
-        - {name: to, in: query, required: true, schema: {$ref: '#/components/schemas/Day'}}
+      - $ref: '#/components/parameters/IdPath'
+      - name: from
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Day'
+      - name: to
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Day'
+        description: 'Give both from and to, or neither (= all usage). One only, or from > to: 400.'
       responses:
-        '204': {description: Deleted}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/me:
     get:
-      tags: [requests]
+      tags:
+      - requests
       operationId: getMe
       summary: The child's own balance (role C)
-      security: [{childSession: []}]
+      security:
+      - childSession: []
       responses:
-        '200': {description: Own profile, content: {application/json: {schema: {$ref: '#/components/schemas/ChildSelf'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Own profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildSelf'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/me/usage-summary:
     get:
-      tags: [requests]
+      tags:
+      - requests
       operationId: getMyUsageSummary
       summary: The child's own daily totals across all devices, no breakdown (role C, D4)
-      security: [{childSession: []}]
+      security:
+      - childSession: []
       responses:
-        '200': {description: Totals, content: {application/json: {schema: {$ref: '#/components/schemas/UsageSummary'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Day'
+        description: 'Default: 6 days before to'
+      - name: to
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Day'
+        description: Default today_local; range at most 31 days
+      x-owner-decision:
+        id: D4
+        status: PROPOSED DEFAULT (pending owner)
+        default: Daily total across devices only
   /children/me/requests:
     post:
-      tags: [requests]
+      tags:
+      - requests
       operationId: createMyRequest
       summary: Create an earn or spend request (role C)
-      description: |
-        `earn`: `minutes = round(exercise_min x earn_ratio)`. `spend` over the balance: `409 insufficient_balance`.
-        `Idempotency-Key` required, scoped per child session.
-      x-rate-limit: 30 per hour
-      security: [{childSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      description: '`earn`: minutes = round half up (exercise_min x earn_ratio); a result of 0 is `400 request_too_small`. `spend` over the balance:
+        `409 insufficient_balance`. Idempotency-Key required (UUID, scoped per child session, 24 h).'
+      x-rate-limit: 30 per hour per child, shared across that child's sessions
+      security:
+      - childSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ChildRequestCreate'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChildRequestCreate'
       responses:
-        '201': {description: Created (pending), content: {application/json: {schema: {$ref: '#/components/schemas/Request'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Created (pending)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
     get:
-      tags: [requests]
+      tags:
+      - requests
       operationId: listMyRequests
       summary: List the child's own requests (role C)
-      description: 'Auto requests appear only as "Tracked today on all your devices: 69m" (N5).'
-      security: [{childSession: []}]
+      description: Paginated (limit/cursor, newest first). Auto requests appear only as source=auto_usage entries.
+      security:
+      - childSession: []
       responses:
-        '200': {description: Requests, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Request'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - *id001
+      - *id002
   /families/me/requests:
     get:
-      tags: [requests]
+      tags:
+      - requests
       operationId: listFamilyRequests
       summary: The approval queue (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       parameters:
-        - {name: status, in: query, required: false, schema: {$ref: '#/components/schemas/RequestStatus'}}
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/RequestStatus'
+      - *id001
+      - *id002
       responses:
-        '200': {description: Requests, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Request'}}}}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      description: Paginated approval queue.
   /requests/{id}/approve:
     post:
-      tags: [requests]
+      tags:
+      - requests
       operationId: approveRequest
       summary: Approve a request (role P)
-      description: |
-        `409 request_changed` if the version moved (current request in the body). `409 insufficient_balance` if the
-        balance would go negative. An auto spend larger than the balance can never be approved (N6).
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      description: 'The guard is `expected_version` only (every change to minutes bumps version). `409 request_changed` carries `error.current`.
+        `409 insufficient_balance` carries `error.balance_min`. `late` auto requests are approved with their current version. An auto spend over
+        the balance can never be approved: deny, then adjust (partial approval open, D20).'
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/Decision'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
       responses:
-        '200': {description: Approved, content: {application/json: {schema: {$ref: '#/components/schemas/ApproveResult'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApproveResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D20
+        status: OPEN
+        default: Deny, then adjust, until decided
   /requests/{id}/deny:
     post:
-      tags: [requests]
+      tags:
+      - requests
       operationId: denyRequest
       summary: Deny a request (role P). Same body as approve
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/Decision'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Decision'
       responses:
-        '200': {description: Denied, content: {application/json: {schema: {$ref: '#/components/schemas/DenyResult'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DenyResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/{id}/adjustments:
     post:
-      tags: [requests]
+      tags:
+      - requests
       operationId: createAdjustment
       summary: Adjust a balance directly (role P)
       description: '`Idempotency-Key` required, scoped per parent. The result is clamped at 0; `applied_delta_min` reports the real change.'
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       parameters:
-        - $ref: '#/components/parameters/IdPath'
-        - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/AdjustmentCreate'}}}
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustmentCreate'
       responses:
-        '201': {description: Applied, content: {application/json: {schema: {$ref: '#/components/schemas/Adjustment'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '201':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Adjustment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /children/{id}/exports:
     post:
-      tags: [usage]
+      tags:
+      - usage
       operationId: createExport
       summary: Start an export (role O + recent authentication, D5)
       description: Files are encrypted at rest and deleted after 24 hours. All parents are notified in the app.
       x-requires-recent-auth: true
       x-rate-limit: 3 per day per child
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/Export'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      x-owner-decision:
+        id: D5
+        status: PROPOSED DEFAULT (pending owner)
+        default: Owner-only export
   /exports/{id}:
     get:
-      tags: [usage]
+      tags:
+      - usage
       operationId: getExport
       summary: Export status (role O + recent authentication)
       x-requires-recent-auth: true
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Status, content: {application/json: {schema: {$ref: '#/components/schemas/Export'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /exports/{id}/download:
     get:
-      tags: [usage]
+      tags:
+      - usage
       operationId: downloadExport
       summary: Download an export (role O + recent authentication). The Authorization header is required
       x-requires-recent-auth: true
-      security: [{parentSession: []}]
-      parameters: [{$ref: '#/components/parameters/IdPath'}]
+      security:
+      - parentSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
       responses:
-        '200': {description: Export file, content: {application/octet-stream: {schema: {type: string, format: binary, x-spec-gap: 'README 25'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
+        '200':
+          description: Export file (JSON). Downloadable repeatedly until it expires; each download is audited. 409 export_not_ready until ready;
+            404 once expired.
+          headers:
+            Content-Disposition:
+              description: attachment; filename="earnit-export-<child_id>-<YYYY-MM-DD>.json"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportFile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
   /families/me/audit-events:
     get:
-      tags: [audit]
+      tags:
+      - audit
       operationId: listAuditEvents
       summary: Read the audit log (role P)
-      security: [{parentSession: []}]
+      security:
+      - parentSession: []
       responses:
-        '200': {description: Events, content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AuditEvent'}}}}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '5XX': {$ref: '#/components/responses/ServerError'}
-
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: from
+        in: query
+        required: false
+        description: 'ISO date, inclusive. Default: 30 days ago.'
+        schema:
+          $ref: '#/components/schemas/Day'
+      - name: to
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Day'
+      - name: action
+        in: query
+        required: false
+        description: Exact match
+        schema: &id008
+          type: string
+          enum:
+          - consent.grant
+          - consent.withdraw
+          - settings.update
+          - child.create
+          - child.update
+          - child.detail_change
+          - child_deleted
+          - session.create
+          - session.revoke
+          - pairing_code.issue
+          - device.pair
+          - device.confirm
+          - device.revoke
+          - invite.issue
+          - parent.join
+          - parent.confirm
+          - parent.remove
+          - owner.transfer
+          - request.approve
+          - request.deny
+          - request.auto_approve
+          - adjustment.create
+          - usage.read
+          - usage.delete
+          - export.create
+          - export.download
+          - reminder.change
+      - *id001
+      - *id002
+      description: Holds IDs only. Reading the log is not itself audited.
+  /parents/me:
+    get:
+      tags:
+      - family
+      operationId: getMyParent
+      summary: Own parent record (any signed-in adult; allowed while pending_confirm)
+      description: '`404` if the caller is not a parent anywhere (item 40).'
+      security:
+      - parentSession: []
+      responses:
+        '200':
+          description: Own record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParentSelf'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
+  /families/me/owner:
+    post:
+      tags:
+      - family
+      operationId: transferOwnership
+      summary: Transfer ownership (role O + RA)
+      description: Target must be an active parent. The old owner becomes `parent`. Response body is not defined by the spec (README 49).
+      x-requires-recent-auth: true
+      x-owner-decision:
+        id: D5
+        status: PROPOSED DEFAULT (pending owner)
+        default: Owner-only; co-parent fit under review (L6).
+      security:
+      - parentSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - parent_id
+              additionalProperties: false
+              properties:
+                parent_id:
+                  $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: The new owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Parent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     parentSession:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: OIDC access token (15 min) for an owner or active parent. Provider undecided (D13). Recent authentication (RA) means signed in within the last 5 minutes.
+      description: OIDC access token (15 min) for an owner or active parent. Provider undecided (D13). Recent authentication (RA) means signed
+        in within the last 5 minutes.
+      x-owner-decision:
+        id: D13
+        status: OPEN (blocks backend)
+        default: Provider must issue OIDC tokens with auth_time and support max_age. RA = auth_time at most 300 s old.
     childSession:
       type: http
       scheme: bearer
       bearerFormat: cst_
-      description: '`cst_` token bound to one child_id. Only `/children/me/*`.'
+      description: '`cst_` + 32 random bytes base64url (43 chars), bound to one child_id. Only `/children/me/*`. Ends on revocation or after 90
+        days unused (401 session_ended); no refresh token.'
+      x-owner-decision:
+        id: D25
+        status: PROPOSED DEFAULT (pending owner)
+        default: Until revoked, or 90 days without use.
     deviceToken:
       type: http
       scheme: bearer
@@ -871,576 +1875,1788 @@ components:
   headers:
     XRequestId:
       description: Present on every response.
-      schema: {type: string}
+      schema:
+        type: string
     RetryAfter:
       description: Seconds to wait.
-      schema: {type: integer, minimum: 0}
+      schema:
+        type: integer
+        minimum: 0
   parameters:
     IdPath:
       name: id
       in: path
       required: true
-      schema: {$ref: '#/components/schemas/Id'}
+      schema:
+        $ref: '#/components/schemas/Id'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: true
-      description: 'Opaque key. Upload batches: must equal `batch_id`, scoped per device. Child requests: scoped per child session. Adjustments: scoped per parent.'
-      schema: {type: string, minLength: 1, maxLength: 128}
+      description: 'UUID. Required on uploads (must equal batch_id, scoped per device, remembered 8 days), POST /children/me/requests (scoped
+        per child session, 24 h) and POST /children/{id}/adjustments (scoped per parent, 24 h). Missing: 400 idempotency_key_required. Upload
+        key != batch_id: 400 idempotency_key_mismatch.'
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque. Lists are newest first.
+      schema:
+        type: string
   responses:
     BadRequest:
-      description: '`bad_request`, `pairing_failed` or `invite_failed`. Do not retry unchanged.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      description: '`bad_request`, `pairing_failed`, `invite_failed`, `idempotency_key_required`, `idempotency_key_mismatch`, `request_too_small`.
+        Do not retry unchanged.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: '`unauthorized`, `device_revoked` or `reauth_required`. Device agents: try a waiting rotated token once, else wipe token and local usage and show "Not paired".'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      description: '`unauthorized` (token matches no device/parent), `device_revoked`, `session_ended` (child), `reauth_required`. Device agents:
+        try a waiting rotated token once, else wipe token and local usage and show "Not paired".'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Forbidden:
-      description: '`forbidden`, `consent_required`, `consent_method_unavailable` or `device_not_confirmed`.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      description: '`forbidden`, `consent_required`, `consent_method_unavailable`, `device_not_confirmed` (pending device: config, upload and
+        rotate).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: '`not_found`. Also returned for resources in other families.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Conflict:
-      description: '`idempotency_conflict`, `request_changed` or `insufficient_balance`.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      description: '`idempotency_conflict`, `request_changed` (with error.current), `insufficient_balance` (with error.balance_min), `already_in_family`,
+        `last_owner`, `limit_reached`, `export_not_ready`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     PayloadTooLarge:
       description: '`payload_too_large`. Send fewer days.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     UsageInvalid:
-      description: '`usage_invalid`. Whole body malformed. Log locally and drop.'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      description: '`usage_invalid`: whole upload body malformed (missing/mistyped fields, zero days, more than 8 days, duplicate day, more than
+        150 items). Log locally and drop.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     RateLimited:
       description: '`rate_limited`. Wait for `Retry-After`.'
       headers:
-        Retry-After: {$ref: '#/components/headers/RetryAfter'}
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     ServerError:
       description: '`internal` or `unavailable`. Retry with backoff (30 s up to 1 h, full jitter).'
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Id:
       type: string
+      pattern: ^(fam|par|chd|cs|dev|con|rem|pt|req|adj|exp|aud)_[a-z2-7]{20}$
+      description: 'Type prefix + 20 characters from [a-z2-7]. Prefixes: fam_ par_ chd_ cs_ dev_ con_ rem_ pt_ req_ adj_ exp_ aud_. Spec examples
+        are shortened.'
+    Instant:
+      type: string
+      format: date-time
+    Day:
+      type: string
+      format: date
+      description: YYYY-MM-DD in the child time zone that applies to that day.
+    TimeZone:
+      type: string
       minLength: 1
       maxLength: 64
-      description: Opaque, type-prefixed (e.g. `dev_`, `chd_`, `req_`, `cs_`). Only those four prefixes appear in the spec.
-      x-spec-gap: README 34
-    Instant: {type: string, format: date-time}
-    Day: {type: string, format: date, description: 'YYYY-MM-DD in the child time zone that applies to that day.'}
-    TimeZone: {type: string, minLength: 1, maxLength: 64, description: IANA zone name}
+      description: IANA zone name
     Code:
       type: string
-      pattern: '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-?[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$'
-      description: 8 characters from the alphabet, shown as `K7QM-3XRP`. Dash optional on input (assumption, README 5).
+      pattern: ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz]{4}[- ]?[ABCDEFGHJKMNPQRSTUVWXYZ23456789abcdefghjkmnpqrstuvwxyz]{4}$
+      description: 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Responses show `XXXX-XXXX`. Input is normalised by the server (uppercase,
+        dashes and spaces removed), so case, dash and a space are optional.
     CodeIssued:
       type: object
-      required: [code, expires_at]
+      required:
+      - code
+      - expires_at
       additionalProperties: false
       properties:
-        code: {$ref: '#/components/schemas/Code'}
-        expires_at: {$ref: '#/components/schemas/Instant'}
-      x-spec-gap: 'README 5'
+        code:
+          type: string
+          pattern: ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$
+        expires_at:
+          $ref: '#/components/schemas/Instant'
+        child_id:
+          $ref: '#/components/schemas/Id'
     Error:
       type: object
-      required: [error]
+      required:
+      - error
       additionalProperties: false
       properties:
         error:
           type: object
-          required: [code, message, request_id]
+          required:
+          - code
+          - message
+          - request_id
           properties:
             code:
               type: string
-              enum: [bad_request, pairing_failed, invite_failed, device_revoked, unauthorized, reauth_required, forbidden, consent_required, consent_method_unavailable, device_not_confirmed, not_found, idempotency_conflict, request_changed, insufficient_balance, payload_too_large, usage_invalid, rate_limited, internal, unavailable]
-            message: {type: string}
-            request_id: {type: string}
+              enum:
+              - bad_request
+              - pairing_failed
+              - invite_failed
+              - idempotency_key_required
+              - idempotency_key_mismatch
+              - request_too_small
+              - device_revoked
+              - unauthorized
+              - session_ended
+              - reauth_required
+              - forbidden
+              - consent_required
+              - consent_method_unavailable
+              - device_not_confirmed
+              - not_found
+              - idempotency_conflict
+              - request_changed
+              - insufficient_balance
+              - already_in_family
+              - last_owner
+              - limit_reached
+              - export_not_ready
+              - payload_too_large
+              - usage_invalid
+              - rate_limited
+              - internal
+              - unavailable
+            message:
+              type: string
+            request_id:
+              type: string
             current:
-              description: Current request, for `request_changed` only. Spec says "in the body" without a field name.
               $ref: '#/components/schemas/Request'
-              x-spec-gap: README 10
+              description: 'For request_changed: the request as it is now.'
+            balance_min:
+              type: integer
+              minimum: 0
+              description: For insufficient_balance.
     Family:
       type: object
-      required: [id, created_at]
+      required:
+      - id
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        created_at: {$ref: '#/components/schemas/Instant'}
+        id:
+          $ref: '#/components/schemas/Id'
+        created_at:
+          $ref: '#/components/schemas/Instant'
     FamilySettings:
       type: object
       additionalProperties: false
       properties:
-        earn_ratio: {type: number, exclusiveMinimum: 0, default: 1}
-        usage_to_balance: {type: string, enum: ['off', propose, propose_auto], default: 'off', description: '`propose_auto` is never the default.'}
-        auto_approve_daily_cap_min: {type: [integer, 'null'], minimum: 0}
-        usage_retention_days: {type: integer, minimum: 7, maximum: 90, default: 30}
-        request_retention_days: {type: integer, minimum: 1, default: 90, x-spec-gap: README 45}
+        earn_ratio:
+          type: number
+          minimum: 0.25
+          maximum: 10
+          multipleOf: 0.25
+          default: 1
+          x-owner-decision:
+            id: D22
+            status: PROPOSED DEFAULT (pending owner)
+            default: 0.25-10 in steps of 0.25
+        usage_to_balance:
+          type: string
+          enum:
+          - 'off'
+          - propose
+          - propose_auto
+          default: 'off'
+          description: '`propose_auto` is never the default and needs a non-null cap (else 400 bad_request).'
+          x-owner-decision:
+            id: D1
+            status: PROPOSED DEFAULT (pending owner)
+            default: 'off'
+        auto_approve_daily_cap_min:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 1440
+        usage_retention_days:
+          type: integer
+          minimum: 7
+          maximum: 90
+          default: 30
+        request_retention_days:
+          type: integer
+          minimum: 30
+          maximum: 365
+          default: 90
+          x-owner-decision:
+            id: D15
+            status: PROPOSED DEFAULT (pending owner)
+            default: 90 days, 30-365
+      if:
+        properties:
+          usage_to_balance:
+            const: propose_auto
+        required:
+        - usage_to_balance
+      then:
+        required:
+        - auto_approve_daily_cap_min
+        properties:
+          auto_approve_daily_cap_min:
+            type: integer
     ConsentGrant:
       type: object
-      required: [scope, method, policy_version]
+      required:
+      - scope
+      - method
+      - policy_version
       additionalProperties: false
+      x-owner-decision:
+        id: D3
+        status: OPEN (lawyer L1)
+        default: Only stub_dev (non-production). Owner grants either scope (D5).
       properties:
-        scope: {type: string, enum: [base, per_app_detail]}
-        method: {type: string, minLength: 1, description: 'Only `stub_dev` is defined (non-production). Real methods wait for lawyer item L1.'}
-        policy_version: {type: string, minLength: 1}
+        scope:
+          type: string
+          enum:
+          - base
+          - per_app_detail
+        method:
+          type: string
+          enum:
+          - stub_dev
+        policy_version:
+          type: string
+          minLength: 1
         child_id:
           $ref: '#/components/schemas/Id'
-          description: Required for `per_app_detail`, absent for `base`. The spec's POST body lists only scope, method and policy_version (README 28).
+      allOf:
+      - if:
+          properties:
+            scope:
+              const: per_app_detail
+          required:
+          - scope
+        then:
+          required:
+          - child_id
+          properties:
+            child_id: {}
+      - if:
+          properties:
+            scope:
+              const: base
+          required:
+          - scope
+        then:
+          properties:
+            child_id:
+              not: {}
     Consent:
       type: object
-      required: [id, scope, method, policy_version, parent_id, granted_at]
+      required:
+      - id
+      - scope
+      - method
+      - policy_version
+      - granted_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        child_id: {$ref: '#/components/schemas/Id'}
-        scope: {type: string, enum: [base, per_app_detail]}
-        method: {type: string}
-        policy_version: {type: string}
-        parent_id: {$ref: '#/components/schemas/Id'}
-        granted_at: {$ref: '#/components/schemas/Instant'}
-        withdrawn_at: {type: [string, 'null'], format: date-time}
+        id:
+          $ref: '#/components/schemas/Id'
+        child_id:
+          $ref: '#/components/schemas/Id'
+        scope:
+          type: string
+          enum:
+          - base
+          - per_app_detail
+        method:
+          type: string
+        policy_version:
+          type: string
+        parent_id:
+          $ref: '#/components/schemas/Id'
+        granted_at:
+          $ref: '#/components/schemas/Instant'
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
     NotifyPrefs:
       type: object
-      required: [push, types]
+      required:
+      - push
+      - types
       additionalProperties: false
       properties:
-        push: {type: boolean}
+        push:
+          type: boolean
         types:
           type: object
-          required: [request, low, high, reminder, device]
+          required:
+          - request
+          - low
+          - high
+          - reminder
+          - device
           additionalProperties: false
           properties:
-            request: {type: boolean}
-            low: {type: boolean}
-            high: {type: boolean}
-            reminder: {type: boolean}
-            device: {type: boolean}
+            request:
+              type: boolean
+            low:
+              type: boolean
+            high:
+              type: boolean
+            reminder:
+              type: boolean
+            device:
+              type: boolean
     Parent:
       type: object
-      required: [id, display_name, role, status, created_at]
+      required:
+      - id
+      - display_name
+      - role
+      - status
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        display_name: {type: string, maxLength: 80}
-        role: {type: string, enum: [owner, parent]}
-        status: {type: string, enum: [pending_confirm, active]}
-        notify_prefs: {$ref: '#/components/schemas/NotifyPrefs'}
-        created_at: {$ref: '#/components/schemas/Instant'}
+        id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+          maxLength: 80
+        role:
+          type: string
+          enum:
+          - owner
+          - parent
+        status:
+          type: string
+          enum:
+          - pending_confirm
+          - active
+        notify_prefs:
+          $ref: '#/components/schemas/NotifyPrefs'
+        created_at:
+          $ref: '#/components/schemas/Instant'
     PushToken:
       type: object
-      required: [id, provider, created_at]
+      required:
+      - id
+      - provider
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        provider: {type: string, enum: [fcm, apns]}
-        created_at: {$ref: '#/components/schemas/Instant'}
+        id:
+          $ref: '#/components/schemas/Id'
+        provider:
+          type: string
+          enum:
+          - fcm
+          - apns
+        created_at:
+          $ref: '#/components/schemas/Instant'
     ReminderInput:
-      type: object
-      required: [label, mode, time_zone, 'on']
-      additionalProperties: false
-      properties:
-        label: {type: string, minLength: 1, maxLength: 40}
-        mode: {type: string, enum: [weekly, every]}
-        days: {type: array, items: {type: integer, minimum: 0, maximum: 6}, uniqueItems: true, description: 'Weekly mode. Array vs single value and weekday numbering are unspecified (README 42).'}
-        time: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
-        every: {type: integer, minimum: 1}
-        unit: {type: string, enum: [hours, days]}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        'on': {type: boolean}
+      oneOf:
+      - type: object
+        required:
+        - label
+        - mode
+        - days
+        - time
+        - time_zone
+        - 'on'
+        additionalProperties: false
+        properties:
+          label: &id003
+            type: string
+            minLength: 1
+            maxLength: 40
+          time_zone: &id004
+            $ref: '#/components/schemas/TimeZone'
+          'on': &id005
+            type: boolean
+          mode:
+            const: weekly
+          days:
+            type: array
+            items:
+              type: integer
+              minimum: 0
+              maximum: 6
+            minItems: 1
+            uniqueItems: true
+            description: 0 = Sunday
+          time:
+            type: string
+            pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+      - type: object
+        required:
+        - label
+        - mode
+        - every
+        - unit
+        - time_zone
+        - 'on'
+        additionalProperties: false
+        properties:
+          label: *id003
+          time_zone: *id004
+          'on': *id005
+          mode:
+            const: every
+          every:
+            type: integer
+            minimum: 1
+            maximum: 168
+          unit:
+            type: string
+            enum:
+            - hours
+            - days
+        allOf:
+        - if:
+            properties:
+              unit:
+                const: days
+          then:
+            properties:
+              every:
+                maximum: 30
     ReminderPatch:
       type: object
       minProperties: 1
       additionalProperties: false
       properties:
-        label: {type: string, minLength: 1, maxLength: 40}
-        mode: {type: string, enum: [weekly, every]}
-        days: {type: array, items: {type: integer, minimum: 0, maximum: 6}, uniqueItems: true}
-        time: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
-        every: {type: integer, minimum: 1}
-        unit: {type: string, enum: [hours, days]}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        'on': {type: boolean}
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+        mode:
+          type: string
+          enum:
+          - weekly
+          - every
+        days:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+          uniqueItems: true
+        time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+        every:
+          type: integer
+          minimum: 1
+        unit:
+          type: string
+          enum:
+          - hours
+          - days
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        'on':
+          type: boolean
+      description: Same field rules as create after merging with the stored reminder.
     Reminder:
       type: object
-      required: [id, label, mode, time_zone, 'on']
+      required:
+      - id
+      - label
+      - mode
+      - time_zone
+      - 'on'
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        label: {type: string, maxLength: 40}
-        mode: {type: string, enum: [weekly, every]}
-        days: {type: array, items: {type: integer, minimum: 0, maximum: 6}}
-        time: {type: string}
-        every: {type: integer}
-        unit: {type: string, enum: [hours, days]}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        'on': {type: boolean}
-        last_fired_at: {type: [string, 'null'], format: date-time}
-    AgeBand: {type: string, enum: [under_13, '13_15', '16_17']}
-    UsageDetail: {type: string, enum: [category, app]}
+        id:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          maxLength: 40
+        mode:
+          type: string
+          enum:
+          - weekly
+          - every
+        days:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+          description: 0 = Sunday
+        time:
+          type: string
+        every:
+          type: integer
+        unit:
+          type: string
+          enum:
+          - hours
+          - days
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        'on':
+          type: boolean
+        last_fired_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    AgeBand:
+      type: string
+      enum:
+      - under_13
+      - '13_15'
+      - '16_17'
+    UsageDetail:
+      type: string
+      enum:
+      - category
+      - app
     ChildCreate:
       type: object
-      required: [display_name, age_band, time_zone]
+      required:
+      - display_name
+      - age_band
+      - time_zone
       additionalProperties: false
-      description: Required set is a guess (README 32).
+      description: 'Required: display_name, age_band, time_zone. Server rule: 0 <= low_min < high_min <= 10080 (else 400).'
       properties:
-        display_name: {type: string, minLength: 1, maxLength: 40}
-        avatar_emoji: {type: string, maxLength: 16}
-        age_band: {$ref: '#/components/schemas/AgeBand'}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        low_min: {type: integer, minimum: 0}
-        high_min: {type: integer, minimum: 0}
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        avatar_emoji:
+          type: string
+          maxLength: 16
+        age_band:
+          $ref: '#/components/schemas/AgeBand'
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        low_min: &id006
+          type: integer
+          minimum: 0
+          maximum: 10080
+          default: 30
+        high_min: &id007
+          type: integer
+          minimum: 0
+          maximum: 10080
+          default: 180
     ChildPatch:
       type: object
       minProperties: 1
       additionalProperties: false
       properties:
-        display_name: {type: string, minLength: 1, maxLength: 40}
-        avatar_emoji: {type: [string, 'null'], maxLength: 16}
-        age_band: {$ref: '#/components/schemas/AgeBand'}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        low_min: {type: integer, minimum: 0}
-        high_min: {type: integer, minimum: 0}
-        usage_detail: {$ref: '#/components/schemas/UsageDetail'}
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        avatar_emoji:
+          type:
+          - string
+          - 'null'
+          maxLength: 16
+        age_band:
+          $ref: '#/components/schemas/AgeBand'
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        low_min: *id006
+        high_min: *id007
+        usage_detail:
+          $ref: '#/components/schemas/UsageDetail'
     Child:
       type: object
-      required: [id, display_name, age_band, age_band_set_at, time_zone, usage_detail, config_version, balance_min, low_min, high_min, created_at]
+      required:
+      - id
+      - display_name
+      - age_band
+      - age_band_set_at
+      - time_zone
+      - usage_detail
+      - config_version
+      - balance_min
+      - low_min
+      - high_min
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        display_name: {type: string, maxLength: 40}
-        avatar_emoji: {type: [string, 'null']}
-        age_band: {$ref: '#/components/schemas/AgeBand'}
-        age_band_set_at: {$ref: '#/components/schemas/Instant'}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        next_time_zone: {type: [string, 'null']}
-        next_time_zone_from: {type: [string, 'null'], format: date}
-        usage_detail: {$ref: '#/components/schemas/UsageDetail'}
-        config_version: {type: integer, minimum: 0}
-        balance_min: {type: integer, minimum: 0}
-        low_min: {type: integer, minimum: 0}
-        high_min: {type: integer, minimum: 0}
-        created_at: {$ref: '#/components/schemas/Instant'}
+        id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+          maxLength: 40
+        avatar_emoji:
+          type:
+          - string
+          - 'null'
+        age_band:
+          $ref: '#/components/schemas/AgeBand'
+        age_band_set_at:
+          $ref: '#/components/schemas/Instant'
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        next_time_zone:
+          type:
+          - string
+          - 'null'
+        next_time_zone_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        usage_detail:
+          $ref: '#/components/schemas/UsageDetail'
+        config_version:
+          type: integer
+          minimum: 0
+        balance_min:
+          type: integer
+          minimum: 0
+          x-owner-decision:
+            id: D24
+            status: PROPOSED DEFAULT (pending owner)
+            default: starts at 0
+        low_min:
+          type: integer
+          minimum: 0
+          maximum: 10080
+        high_min:
+          type: integer
+          minimum: 0
+          maximum: 10080
+        created_at:
+          $ref: '#/components/schemas/Instant'
     ChildSummary:
       allOf:
-        - $ref: '#/components/schemas/Child'
-        - type: object
-          required: [zone, device_count]
-          properties:
-            zone: {type: string, enum: [ok, low, high]}
-            device_count: {type: integer, minimum: 0}
+      - $ref: '#/components/schemas/Child'
+      - type: object
+        required:
+        - zone
+        - device_count
+        properties:
+          zone:
+            type: string
+            enum:
+            - ok
+            - low
+            - high
+            description: '`low` if balance_min < low_min, `high` if balance_min > high_min, else `ok` (strict).'
+          device_count:
+            type: integer
+            minimum: 0
     ChildSelf:
       type: object
-      required: [id, display_name, balance_min]
+      required:
+      - id
+      - display_name
+      - balance_min
+      - low_min
+      - high_min
+      - zone
+      additionalProperties: false
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        display_name: {type: string}
-        avatar_emoji: {type: [string, 'null']}
-        balance_min: {type: integer, minimum: 0}
-      x-spec-gap: README 36
+        id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+        avatar_emoji:
+          type:
+          - string
+          - 'null'
+        balance_min:
+          type: integer
+          minimum: 0
+        low_min:
+          type: integer
+        high_min:
+          type: integer
+        zone:
+          type: string
+          enum:
+          - ok
+          - low
+          - high
     ChildSessionCreated:
       type: object
-      required: [session_id, child_token]
+      required:
+      - session_id
+      - child_token
       additionalProperties: false
       properties:
-        session_id: {type: string, pattern: '^cs_.+'}
-        child_token: {type: string, pattern: '^cst_[A-Za-z0-9_-]+$'}
+        session_id:
+          type: string
+          pattern: ^cs_[a-z2-7]{20}$
+        child_token:
+          type: string
+          pattern: ^cst_[A-Za-z0-9_-]{43}$
     ChildSession:
       type: object
-      required: [id, child_id, created_at]
+      required:
+      - id
+      - child_id
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        child_id: {$ref: '#/components/schemas/Id'}
-        created_by: {$ref: '#/components/schemas/Id'}
-        created_at: {$ref: '#/components/schemas/Instant'}
-        revoked_at: {type: [string, 'null'], format: date-time}
-    Platform: {type: string, enum: [android, windows, macos]}
+        id:
+          $ref: '#/components/schemas/Id'
+        child_id:
+          $ref: '#/components/schemas/Id'
+        created_by:
+          $ref: '#/components/schemas/Id'
+        created_at:
+          $ref: '#/components/schemas/Instant'
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      x-owner-decision:
+        id: D25
+        status: PROPOSED DEFAULT (pending owner)
+        default: Ends after 90 days without use
+    Platform:
+      type: string
+      enum:
+      - android
+      - windows
+      - macos
     PairRequest:
       type: object
-      required: [code, platform, agent_version, label]
+      required:
+      - code
+      - platform
+      - agent_version
+      - label
       additionalProperties: false
       properties:
-        code: {$ref: '#/components/schemas/Code'}
-        platform: {$ref: '#/components/schemas/Platform'}
-        agent_version: {type: string, minLength: 1, maxLength: 32}
-        label: {type: string, minLength: 1, maxLength: 40}
-        os_account_hint: {type: string, maxLength: 40}
+        code:
+          $ref: '#/components/schemas/Code'
+        platform:
+          $ref: '#/components/schemas/Platform'
+        agent_version:
+          type: string
+          minLength: 1
+          maxLength: 32
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+        os_account_hint:
+          type: string
+          maxLength: 40
     DeviceToken:
       type: string
-      pattern: '^dvt_[A-Za-z0-9_-]{43}$'
+      pattern: ^dvt_[A-Za-z0-9_-]{43}$
       description: '`dvt_` + 32 random bytes in base64url (43 characters).'
     PairResponse:
       type: object
-      required: [device_id, device_token, status]
+      required:
+      - device_id
+      - device_token
+      - status
       additionalProperties: false
       properties:
-        device_id: {$ref: '#/components/schemas/Id'}
-        device_token: {$ref: '#/components/schemas/DeviceToken'}
-        status: {type: string, enum: [pending_confirm]}
-    UsagePermission: {type: string, enum: [granted, revoked, unknown]}
+        device_id:
+          $ref: '#/components/schemas/Id'
+        device_token:
+          $ref: '#/components/schemas/DeviceToken'
+        status:
+          type: string
+          enum:
+          - pending_confirm
+    UsagePermission:
+      type: string
+      enum:
+      - granted
+      - revoked
+      - unknown
     Device:
       type: object
-      required: [id, child_id, platform, label, agent_version, status, paired_at, usage_permission]
+      required:
+      - id
+      - child_id
+      - platform
+      - label
+      - agent_version
+      - status
+      - paired_at
+      - usage_permission
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        child_id: {$ref: '#/components/schemas/Id'}
-        platform: {$ref: '#/components/schemas/Platform'}
-        label: {type: string, maxLength: 40}
-        os_account_hint: {type: [string, 'null'], maxLength: 40}
-        agent_version: {type: string}
-        status: {type: string, enum: [pending_confirm, active, revoked]}
-        paired_at: {$ref: '#/components/schemas/Instant'}
-        confirmed_at: {type: [string, 'null'], format: date-time}
-        last_upload_at: {type: [string, 'null'], format: date-time}
-        usage_permission: {$ref: '#/components/schemas/UsagePermission'}
+        id:
+          $ref: '#/components/schemas/Id'
+        child_id:
+          $ref: '#/components/schemas/Id'
+        platform:
+          $ref: '#/components/schemas/Platform'
+        label:
+          type: string
+          maxLength: 40
+        os_account_hint:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+        agent_version:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending_confirm
+          - active
+          - revoked
+        paired_at:
+          $ref: '#/components/schemas/Instant'
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_upload_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        usage_permission:
+          $ref: '#/components/schemas/UsagePermission'
     DeletedRange:
       type: object
-      required: [from, to, deleted_at]
+      required:
+      - from
+      - to
+      - deleted_at
       additionalProperties: false
       properties:
-        from: {$ref: '#/components/schemas/Day'}
-        to: {$ref: '#/components/schemas/Day'}
-        deleted_at: {$ref: '#/components/schemas/Instant'}
+        from:
+          $ref: '#/components/schemas/Day'
+        to:
+          $ref: '#/components/schemas/Day'
+        deleted_at:
+          $ref: '#/components/schemas/Instant'
     DeviceConfig:
       type: object
-      required: [config_version, usage_detail, time_zone, next_time_zone, upload_interval_sec, max_backfill_days, catalog_version, never_upload_version, deleted_ranges]
+      required:
+      - config_version
+      - usage_detail
+      - time_zone
+      - next_time_zone
+      - next_time_zone_from
+      - upload_interval_sec
+      - max_backfill_days
+      - catalog_version
+      - never_upload_version
+      - deleted_ranges
       additionalProperties: false
       properties:
-        config_version: {type: integer, minimum: 0}
-        usage_detail: {$ref: '#/components/schemas/UsageDetail'}
-        time_zone: {$ref: '#/components/schemas/TimeZone'}
-        next_time_zone: {type: [string, 'null']}
+        config_version:
+          type: integer
+          minimum: 0
+        usage_detail:
+          $ref: '#/components/schemas/UsageDetail'
+        time_zone:
+          $ref: '#/components/schemas/TimeZone'
+        next_time_zone:
+          type:
+          - string
+          - 'null'
         next_time_zone_from:
-          type: [string, 'null']
+          type:
+          - string
+          - 'null'
           format: date
-          description: Not in the spec's config example; agents need it to apply a pending change (README 31).
-        upload_interval_sec: {type: integer, minimum: 1}
-        max_backfill_days: {type: integer, minimum: 0}
-        catalog_version: {type: string}
-        never_upload_version: {type: string}
-        deleted_ranges: {type: array, items: {$ref: '#/components/schemas/DeletedRange'}}
+        upload_interval_sec:
+          type: integer
+          minimum: 3600
+          description: Never less than 3600. The longer of server value and one clock hour wins; an agent that receives less treats it as 3600.
+        max_backfill_days:
+          type: integer
+          minimum: 0
+        catalog_version:
+          type: string
+        never_upload_version:
+          type: string
+        deleted_ranges:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletedRange'
+          description: Every usage_deletion not yet expired (expires when to_day < today_local - 8).
     RotateResponse:
       type: object
-      required: [device_token]
+      required:
+      - device_token
+      - rotated_at
       additionalProperties: false
       properties:
-        device_token: {$ref: '#/components/schemas/DeviceToken'}
-      x-spec-gap: README 8
+        device_token:
+          $ref: '#/components/schemas/DeviceToken'
+        rotated_at:
+          $ref: '#/components/schemas/Instant'
     UsageItem:
       type: object
-      required: [key, minutes]
+      required:
+      - key
+      - minutes
       additionalProperties: false
       properties:
         key:
           type: string
           minLength: 1
           maxLength: 150
-          pattern: '^[^/\\\u0000-\u001f\u007f]+$'
-          description: |
-            Category mode: one of games, video, social, communication, browser, education, creativity,
-            productivity, other. App mode: Android package name, Windows lowercase exe name, macOS bundle id,
-            or `_other`. Never a window title or URL. The server cannot enforce the category/app split in
-            this schema alone (README 14).
-        label: {type: string, maxLength: 60, description: App mode only.}
-        minutes: {type: integer, minimum: 0, maximum: 1500}
+          pattern: ^[^/\\\u0000-\u001f\u007f]+$
+          description: 'Category mode: exactly one of the nine category keys; no `label`; no `_other`. App mode: platform app id (1-150 chars,
+            no `/`, `\`, control chars), `_other` reserved for overflow, optional label <= 60. A day that breaks these is rejected `invalid_key`
+            (not a 422). Never-upload keys are dropped silently by the server. Not enforceable in this schema alone.'
+          x-category-keys: &id009
+          - games
+          - video
+          - social
+          - communication
+          - browser
+          - education
+          - creativity
+          - productivity
+          - other
+        label:
+          type: string
+          maxLength: 60
+          description: App mode only.
+        minutes:
+          type: integer
+          minimum: 0
+          maximum: 3000
+          description: 'Running total for the day on this device, rounded down. At most day_length(D): 1440 normal, 1380 DST spring-forward, 1500
+            fall-back, up to 3000 on a zone change.'
     UsageDay:
       type: object
-      required: [day, items]
+      required:
+      - day
+      - items
       additionalProperties: false
       properties:
-        day: {$ref: '#/components/schemas/Day'}
-        items: {type: array, maxItems: 150, items: {$ref: '#/components/schemas/UsageItem'}}
+        day:
+          $ref: '#/components/schemas/Day'
+        items:
+          type: array
+          maxItems: 150
+          items:
+            $ref: '#/components/schemas/UsageItem'
     UsageBatch:
       type: object
-      required: [batch_id, seq, sent_at, config_version, usage_detail, catalog_version, never_upload_version, agent, days]
+      required:
+      - batch_id
+      - seq
+      - sent_at
+      - config_version
+      - usage_detail
+      - catalog_version
+      - never_upload_version
+      - agent
+      - days
       additionalProperties: false
       properties:
-        batch_id: {type: string, format: uuid}
-        seq: {type: integer, minimum: 0}
-        sent_at: {$ref: '#/components/schemas/Instant'}
-        config_version: {type: integer, minimum: 0}
-        usage_detail: {$ref: '#/components/schemas/UsageDetail'}
-        catalog_version: {type: string}
-        never_upload_version: {type: string}
+        batch_id:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1
+        sent_at:
+          $ref: '#/components/schemas/Instant'
+        config_version:
+          type: integer
+          minimum: 0
+        usage_detail:
+          $ref: '#/components/schemas/UsageDetail'
+        catalog_version:
+          type: string
+        never_upload_version:
+          type: string
         agent:
           type: object
-          required: [version, usage_permission]
+          required:
+          - version
+          - usage_permission
           additionalProperties: false
           properties:
-            version: {type: string}
-            usage_permission: {$ref: '#/components/schemas/UsagePermission'}
-        days: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/UsageDay'}}
+            version:
+              type: string
+            usage_permission:
+              $ref: '#/components/schemas/UsagePermission'
+        days:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/UsageDay'
+          minItems: 1
+          description: '1-8 days, no duplicate day (duplicates, 0 or >8 days, >150 items per day: 422 usage_invalid).'
     RejectedDay:
       type: object
-      required: [day, reason]
+      required:
+      - day
+      - reason
       additionalProperties: false
       properties:
-        day: {$ref: '#/components/schemas/Day'}
-        reason: {type: string, enum: [out_of_window, value_out_of_range, config_stale, deleted]}
+        day:
+          $ref: '#/components/schemas/Day'
+        reason:
+          type: string
+          enum:
+          - out_of_window
+          - value_out_of_range
+          - invalid_key
+          - config_stale
+          - deleted
     UsageBatchResult:
       type: object
-      required: [batch_id, accepted_days, rejected_days, config]
+      required:
+      - batch_id
+      - accepted_days
+      - rejected_days
+      - config
       additionalProperties: false
       properties:
-        batch_id: {type: string, format: uuid}
-        accepted_days: {type: array, items: {$ref: '#/components/schemas/Day'}}
-        rejected_days: {type: array, items: {$ref: '#/components/schemas/RejectedDay'}}
-        config: {$ref: '#/components/schemas/DeviceConfig'}
+        batch_id:
+          type: string
+          format: uuid
+        accepted_days:
+          type: array
+          items:
+            $ref: '#/components/schemas/Day'
+        rejected_days:
+          type: array
+          items:
+            $ref: '#/components/schemas/RejectedDay'
+        config:
+          $ref: '#/components/schemas/DeviceConfig'
     UsageRead:
       type: object
-      required: [child_id, usage_detail, total_minutes, days, devices, overlap_note]
+      required:
+      - child_id
+      - usage_detail
+      - total_minutes
+      - devices
+      - overlap_note
       properties:
-        child_id: {$ref: '#/components/schemas/Id'}
-        usage_detail: {$ref: '#/components/schemas/UsageDetail'}
-        total_minutes: {type: integer, minimum: 0}
+        child_id:
+          $ref: '#/components/schemas/Id'
+        usage_detail:
+          $ref: '#/components/schemas/UsageDetail'
+        total_minutes:
+          type: integer
+          minimum: 0
         days:
           type: array
           items:
             type: object
-            required: [day, total_minutes, items]
+            required:
+            - day
+            - total_minutes
             properties:
-              day: {$ref: '#/components/schemas/Day'}
-              total_minutes: {type: integer, minimum: 0}
-              items: {type: array, items: {$ref: '#/components/schemas/UsageItem'}}
+              day:
+                $ref: '#/components/schemas/Day'
+              total_minutes:
+                type: integer
+                minimum: 0
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UsageItem'
         devices:
           type: array
           items:
             type: object
-            required: [device_id, label, usage_permission, stale]
+            required:
+            - device_id
+            - label
+            - usage_permission
+            - stale
             properties:
-              device_id: {$ref: '#/components/schemas/Id'}
-              label: {type: string}
-              last_upload_at: {type: [string, 'null'], format: date-time}
-              usage_permission: {$ref: '#/components/schemas/UsagePermission'}
-              stale: {type: boolean, description: 'True when no upload for more than 26 hours.'}
-        overlap_note: {type: string}
-      x-spec-gap: 'README 20: shape for group=device and group=day is not shown in the spec'
+              device_id:
+                $ref: '#/components/schemas/Id'
+              label:
+                type: string
+              last_upload_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              usage_permission:
+                $ref: '#/components/schemas/UsagePermission'
+              stale:
+                type: boolean
+                description: True when no upload for more than 26 hours.
+        overlap_note:
+          type: string
+        by_device:
+          type: array
+          items:
+            type: object
+            required:
+            - device_id
+            - label
+            - total_minutes
+            - days
+            properties:
+              device_id:
+                $ref: '#/components/schemas/Id'
+              label:
+                type: string
+              total_minutes:
+                type: integer
+                minimum: 0
+              days:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - day
+                  - total_minutes
+                  properties:
+                    day:
+                      $ref: '#/components/schemas/Day'
+                    total_minutes:
+                      type: integer
+                      minimum: 0
     UsageSummary:
       type: object
-      required: [days]
+      required:
+      - days
       properties:
         days:
           type: array
           items:
             type: object
-            required: [day, total_minutes]
+            required:
+            - day
+            - total_minutes
             additionalProperties: false
             properties:
-              day: {$ref: '#/components/schemas/Day'}
-              total_minutes: {type: integer, minimum: 0}
-      x-spec-gap: README 36
-    RequestStatus: {type: string, enum: [pending, approved, denied, withdrawn]}
+              day:
+                $ref: '#/components/schemas/Day'
+              total_minutes:
+                type: integer
+                minimum: 0
+    RequestStatus:
+      type: string
+      enum:
+      - pending
+      - approved
+      - denied
+      - withdrawn
     ChildRequestCreate:
       oneOf:
-        - type: object
-          required: [type, exercise_min]
-          additionalProperties: false
-          properties:
-            type: {const: earn}
-            exercise_min: {type: integer, minimum: 1}
-            note: {type: string, maxLength: 200}
-        - type: object
-          required: [type, minutes]
-          additionalProperties: false
-          description: Spend body shape is not in the spec (README 37).
-          properties:
-            type: {const: spend}
-            minutes: {type: integer, minimum: 1}
-            note: {type: string, maxLength: 200}
+      - type: object
+        required:
+        - type
+        - exercise_min
+        additionalProperties: false
+        properties:
+          type:
+            const: earn
+          exercise_min:
+            type: integer
+            minimum: 1
+            maximum: 600
+          note:
+            type: string
+            maxLength: 200
+      - type: object
+        required:
+        - type
+        - minutes
+        additionalProperties: false
+        properties:
+          type:
+            const: spend
+          minutes:
+            type: integer
+            minimum: 1
+            maximum: 1440
+          note:
+            type: string
+            maxLength: 200
     Request:
       type: object
-      required: [id, type, minutes, status, source, version]
+      required:
+      - id
+      - type
+      - minutes
+      - status
+      - source
+      - version
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        child_id: {$ref: '#/components/schemas/Id'}
-        type: {type: string, enum: [earn, spend]}
-        minutes: {type: integer, minimum: 1}
-        exercise_min: {type: [integer, 'null']}
-        note: {type: [string, 'null']}
-        status: {$ref: '#/components/schemas/RequestStatus'}
-        source: {type: string, enum: [child, auto_usage]}
-        usage_day: {type: [string, 'null'], format: date}
-        late: {type: boolean}
-        version: {type: integer, minimum: 1}
-        decision_source: {type: [string, 'null'], enum: [parent, auto_rule, system, null]}
-        decided_by_parent_id: {type: [string, 'null']}
-        created_at: {$ref: '#/components/schemas/Instant'}
-        decided_at: {type: [string, 'null'], format: date-time}
+        id:
+          $ref: '#/components/schemas/Id'
+        child_id:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+          enum:
+          - earn
+          - spend
+        minutes:
+          type: integer
+          minimum: 1
+        exercise_min:
+          type:
+          - integer
+          - 'null'
+        note:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        source:
+          type: string
+          enum:
+          - child
+          - auto_usage
+        usage_day:
+          type:
+          - string
+          - 'null'
+          format: date
+        late:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+        decision_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - parent
+          - auto_rule
+          - system
+          - null
+        decided_by_parent_id:
+          type:
+          - string
+          - 'null'
+        created_at:
+          $ref: '#/components/schemas/Instant'
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      x-owner-decision:
+        id: D26
+        status: PROPOSED DEFAULT (pending owner)
+        default: Pending child requests never decided are withdrawn (system) after 30 days.
     Decision:
       type: object
-      required: [expected_version]
+      required:
+      - expected_version
       additionalProperties: false
       properties:
-        expected_version: {type: integer, minimum: 1}
+        expected_version:
+          type: integer
+          minimum: 1
     ApproveResult:
       type: object
-      required: [id, status, balance_min]
+      required:
+      - id
+      - status
+      - version
+      - balance_min
       additionalProperties: false
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        status: {type: string, enum: [approved]}
-        balance_min: {type: integer, minimum: 0}
+        id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+          - approved
+        balance_min:
+          type: integer
+          minimum: 0
+        version:
+          type: integer
+          minimum: 1
     DenyResult:
       type: object
-      required: [id, status]
-      properties:
-        id: {$ref: '#/components/schemas/Id'}
-        status: {type: string, enum: [denied]}
-        balance_min: {type: integer, minimum: 0}
-      x-spec-gap: README 38
-    AdjustmentCreate:
-      type: object
-      required: [delta_min]
+      required:
+      - id
+      - status
+      - version
       additionalProperties: false
       properties:
-        delta_min: {type: integer, not: {const: 0}}
-        note: {type: string, maxLength: 200}
+        id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+          - denied
+        version:
+          type: integer
+          minimum: 1
+    AdjustmentCreate:
+      type: object
+      required:
+      - delta_min
+      additionalProperties: false
+      properties:
+        delta_min:
+          type: integer
+          not:
+            const: 0
+          minimum: -100000
+          maximum: 100000
+        note:
+          type: string
+          maxLength: 200
     Adjustment:
       type: object
-      required: [id, child_id, delta_min, applied_delta_min, balance_min, created_at]
+      required:
+      - id
+      - child_id
+      - delta_min
+      - applied_delta_min
+      - balance_min
+      - created_at
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        child_id: {$ref: '#/components/schemas/Id'}
-        parent_id: {$ref: '#/components/schemas/Id'}
-        delta_min: {type: integer}
-        applied_delta_min: {type: integer}
-        balance_min: {type: integer, minimum: 0}
-        note: {type: [string, 'null']}
-        created_at: {$ref: '#/components/schemas/Instant'}
+        id:
+          $ref: '#/components/schemas/Id'
+        child_id:
+          $ref: '#/components/schemas/Id'
+        parent_id:
+          $ref: '#/components/schemas/Id'
+        delta_min:
+          type: integer
+        applied_delta_min:
+          type: integer
+        balance_min:
+          type: integer
+          minimum: 0
+        note:
+          type:
+          - string
+          - 'null'
+        created_at:
+          $ref: '#/components/schemas/Instant'
     Export:
       type: object
-      required: [id, status]
+      required:
+      - export_id
+      - status
+      additionalProperties: false
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        status: {type: string, enum: [pending, ready, failed, expired]}
-        expires_at: {$ref: '#/components/schemas/Instant'}
-      x-spec-gap: README 25
+        export_id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+          - pending
+          - ready
+          - failed
+          - expired
+        created_at:
+          $ref: '#/components/schemas/Instant'
+        expires_at:
+          $ref: '#/components/schemas/Instant'
+      description: POST returns {export_id, status:"pending"}; GET returns created_at and, once ready, expires_at.
     AuditEvent:
       type: object
-      required: [id, actor, action, target_ids, at]
+      required:
+      - id
+      - at
+      - actor
+      - action
+      - target_ids
+      additionalProperties: false
       properties:
-        id: {$ref: '#/components/schemas/Id'}
-        actor: {type: string}
-        action: {type: string}
-        target_ids: {type: array, items: {type: string}}
-        at: {$ref: '#/components/schemas/Instant'}
-      x-spec-gap: README 26
+        id:
+          $ref: '#/components/schemas/Id'
+        at:
+          $ref: '#/components/schemas/Instant'
+        actor:
+          type: object
+          required:
+          - type
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              enum:
+              - parent
+              - child
+              - device
+              - system
+              - former_parent
+            id:
+              $ref: '#/components/schemas/Id'
+        action: *id008
+        target_ids:
+          type: object
+          additionalProperties: false
+          properties:
+            child_id:
+              $ref: '#/components/schemas/Id'
+            device_id:
+              $ref: '#/components/schemas/Id'
+            request_id:
+              $ref: '#/components/schemas/Id'
+            parent_id:
+              $ref: '#/components/schemas/Id'
+            export_id:
+              $ref: '#/components/schemas/Id'
+            consent_id:
+              $ref: '#/components/schemas/Id'
+            reminder_id:
+              $ref: '#/components/schemas/Id'
     CategoriesCatalog:
       type: object
-      required: [version, categories, apps]
+      required:
+      - version
+      - categories
+      - apps
+      additionalProperties: false
+      x-owner-decision:
+        id: D14
+        status: PROPOSED DEFAULT (pending owner)
+        default: Categories by default. Contents need curation; the contract freezes with the nine categories and no apps.
+      description: 'Closed set of nine category keys. NOTE: research-app-categorisation.md recommends about 8 platform-provided buckets; spec
+        rev 3.1 keeps these nine (README 50).'
       properties:
-        version: {type: string}
-        categories: {type: array, items: {type: string, enum: [games, video, social, communication, browser, education, creativity, productivity, other]}}
+        version:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryKey'
+          minItems: 9
+          maxItems: 9
+          uniqueItems: true
         apps:
           type: object
-          description: 'platform -> app key -> category. Shape is a guess (README 33).'
-          propertyNames: {enum: [android, windows, macos]}
-          additionalProperties:
-            type: object
-            additionalProperties: {type: string, enum: [games, video, social, communication, browser, education, creativity, productivity, other]}
+          additionalProperties: false
+          properties:
+            android:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/CategoryKey'
+            windows:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/CategoryKey'
+            macos:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/CategoryKey'
     NeverUploadCatalog:
       type: object
-      required: [version, entries]
+      required:
+      - version
+      - apps
+      additionalProperties: false
+      x-owner-decision:
+        id: D14
+        status: PROPOSED DEFAULT (pending owner)
+        default: Public list; contents need curation. May freeze empty, but no real child data until it has real contents.
       properties:
-        version: {type: string}
-        entries:
+        version:
+          type: string
+        apps:
+          type: object
+          required:
+          - android
+          - windows
+          - macos
+          additionalProperties: false
+          properties:
+            android:
+              type: array
+              items:
+                type: string
+                minLength: 1
+                maxLength: 150
+              uniqueItems: true
+            windows:
+              type: array
+              items:
+                type: string
+                minLength: 1
+                maxLength: 150
+              uniqueItems: true
+            macos:
+              type: array
+              items:
+                type: string
+                minLength: 1
+                maxLength: 150
+              uniqueItems: true
+    InviteAccepted:
+      type: object
+      required:
+      - parent_id
+      - family_id
+      - status
+      additionalProperties: false
+      properties:
+        parent_id:
+          $ref: '#/components/schemas/Id'
+        family_id:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+          - pending_confirm
+    ParentSelf:
+      type: object
+      required:
+      - parent_id
+      - family_id
+      - role
+      - status
+      additionalProperties: false
+      properties:
+        parent_id:
+          $ref: '#/components/schemas/Id'
+        family_id:
+          $ref: '#/components/schemas/Id'
+        role:
+          type: string
+          enum:
+          - owner
+          - parent
+        status:
+          type: string
+          enum:
+          - pending_confirm
+          - active
+    ChildRequest:
+      type: object
+      required:
+      - id
+      - type
+      - minutes
+      - status
+      - source
+      - created_at
+      additionalProperties: false
+      description: 'Child-facing request: no fields for categories or apps. Auto requests have source auto_usage and no note; rendered "Tracked
+        on all your devices on <day>: 69m".'
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+          enum:
+          - earn
+          - spend
+        minutes:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        source:
+          type: string
+          enum:
+          - child
+          - auto_usage
+        usage_day:
+          type:
+          - string
+          - 'null'
+          format: date
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        created_at:
+          $ref: '#/components/schemas/Instant'
+        decided_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    RequestPage:
+      type: object
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    ChildRequestPage:
+      type: object
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildRequest'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    AuditPage:
+      type: object
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    ChildSessionPage:
+      type: object
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildSession'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    ExportFile:
+      type: object
+      required:
+      - schema_version
+      - exported_at
+      - child
+      - devices
+      - consents
+      - usage
+      - app_labels
+      - requests
+      - adjustments
+      - audit_events
+      properties:
+        schema_version:
+          type: integer
+          minimum: 1
+        exported_at:
+          $ref: '#/components/schemas/Instant'
+        child:
+          $ref: '#/components/schemas/Child'
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+        consents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Consent'
+        usage:
           type: array
           items:
             type: object
-            required: [platform, app_key]
+            required:
+            - device_id
+            - day
+            - kind
+            - key
+            - minutes
             properties:
-              platform: {$ref: '#/components/schemas/Platform'}
-              app_key: {type: string}
-              country: {type: string}
-      x-spec-gap: README 33
+              device_id:
+                $ref: '#/components/schemas/Id'
+              day:
+                $ref: '#/components/schemas/Day'
+              kind:
+                type: string
+                enum:
+                - category
+                - app
+              key:
+                type: string
+              minutes:
+                type: integer
+                minimum: 0
+        app_labels:
+          type: array
+          items:
+            type: object
+            required:
+            - platform
+            - app_key
+            - label
+            properties:
+              platform:
+                $ref: '#/components/schemas/Platform'
+              app_key:
+                type: string
+              label:
+                type: string
+                maxLength: 60
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+        adjustments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Adjustment'
+        audit_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+      description: Devices exported without tokens or hashes.
+    CategoryKey:
+      type: string
+      enum: *id009
+      description: Closed category bucket enum. Anything unlisted or unknown is `other`.

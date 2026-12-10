@@ -1,6 +1,6 @@
 {
   "name": "02-upload-with-rejected-days",
-  "description": "One batch: today accepted, a day above 1500 minutes and a day outside the window rejected; then a batch built on a stale config_version is rejected whole.",
+  "description": "One batch: today accepted; a day above day_length (1440) rejected value_out_of_range; a day outside the window rejected; a day with a bad key rejected invalid_key. A batch built on a stale config_version is rejected whole (config_stale, HTTP 200). A zero-day batch is a 422.",
   "synthetic": true,
   "steps": [
     {
@@ -9,10 +9,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "f60be86d-09d4-4a44-8a8a-ec0416923271"
+          "Idempotency-Key": "a3709ed2-c1bb-4b45-a239-2650f6c8ce71"
         },
         "body": {
-          "batch_id": "f60be86d-09d4-4a44-8a8a-ec0416923271",
+          "batch_id": "a3709ed2-c1bb-4b45-a239-2650f6c8ce71",
           "seq": 214,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 12,
@@ -51,6 +51,15 @@
               ]
             },
             {
+              "day": "2026-12-07",
+              "items": [
+                {
+                  "key": "minecraft",
+                  "minutes": 5
+                }
+              ]
+            },
+            {
               "day": "2026-12-01",
               "items": [
                 {
@@ -65,7 +74,7 @@
       "response": {
         "status": 200,
         "body": {
-          "batch_id": "f60be86d-09d4-4a44-8a8a-ec0416923271",
+          "batch_id": "a3709ed2-c1bb-4b45-a239-2650f6c8ce71",
           "accepted_days": [
             "2026-12-09"
           ],
@@ -73,6 +82,10 @@
             {
               "day": "2026-12-08",
               "reason": "value_out_of_range"
+            },
+            {
+              "day": "2026-12-07",
+              "reason": "invalid_key"
             },
             {
               "day": "2026-12-01",
@@ -100,10 +113,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "204f3b37-c1df-49e4-b1d9-c541ed75f849"
+          "Idempotency-Key": "e6e87662-d399-4a4a-8e90-c21c6493e88a"
         },
         "body": {
-          "batch_id": "204f3b37-c1df-49e4-b1d9-c541ed75f849",
+          "batch_id": "e6e87662-d399-4a4a-8e90-c21c6493e88a",
           "seq": 215,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 11,
@@ -134,7 +147,7 @@
       "response": {
         "status": 200,
         "body": {
-          "batch_id": "204f3b37-c1df-49e4-b1d9-c541ed75f849",
+          "batch_id": "e6e87662-d399-4a4a-8e90-c21c6493e88a",
           "accepted_days": [],
           "rejected_days": [
             {
@@ -158,15 +171,15 @@
       }
     },
     {
-      "label": "malformed body",
+      "label": "zero-day batch is malformed",
       "operationId": "uploadUsageBatch",
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "a456103e-0952-4550-91a6-fe80263c1913"
+          "Idempotency-Key": "7f1de02c-5a26-4363-93b6-c6bd6297d129"
         },
         "body": {
-          "batch_id": "a456103e-0952-4550-91a6-fe80263c1913",
+          "batch_id": "7f1de02c-5a26-4363-93b6-c6bd6297d129",
           "seq": 216,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 12,
@@ -177,17 +190,7 @@
             "version": "1.0.0",
             "usage_permission": "granted"
           },
-          "days": [
-            {
-              "day": "2026-12-09",
-              "items": [
-                {
-                  "key": "games",
-                  "minutes": 1
-                }
-              ]
-            }
-          ]
+          "days": []
         }
       },
       "response": {
@@ -199,7 +202,8 @@
             "request_id": "req-example-4"
           }
         }
-      }
+      },
+      "negative_test": true
     }
   ]
 }

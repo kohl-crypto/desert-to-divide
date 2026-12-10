@@ -17,6 +17,7 @@
         "additionalProperties": false,
         "properties": {
           "label": {"type": "string"},
+          "negative_test": {"type": "boolean"},
           "operationId": {"type": "string"},
           "request": {
             "type": "object",

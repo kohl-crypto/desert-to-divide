@@ -1,0 +1,157 @@
+{
+  "name": "08-family-ownership-limits",
+  "description": "One family per adult; pending parent checks status; owner cannot remove themself; ownership transfer; family limit (D21).",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "create family while in one",
+      "operationId": "createFamily",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "already_in_family",
+            "message": "You already belong to a family.",
+            "request_id": "req-example-17"
+          }
+        }
+      }
+    },
+    {
+      "label": "invitee accepts invite",
+      "operationId": "acceptInvite",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "code": "K7QM3XRP"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "parent_id": "par_d6dfnvi4bpjoi7hj5mao",
+          "family_id": "fam_t7nxbzszutbwskgk7dgc",
+          "status": "pending_confirm"
+        }
+      }
+    },
+    {
+      "label": "pending parent checks status",
+      "operationId": "getMyParent",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "parent_id": "par_d6dfnvi4bpjoi7hj5mao",
+          "family_id": "fam_t7nxbzszutbwskgk7dgc",
+          "role": "parent",
+          "status": "pending_confirm"
+        }
+      }
+    },
+    {
+      "label": "owner cannot remove themself",
+      "operationId": "removeParent",
+      "request": {
+        "path_params": {
+          "id": "par_qj4bz6325mlbij7rg7hu"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "last_owner",
+            "message": "Transfer ownership first.",
+            "request_id": "req-example-18"
+          }
+        }
+      }
+    },
+    {
+      "label": "transfer ownership",
+      "operationId": "transferOwnership",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "parent_id": "par_d6dfnvi4bpjoi7hj5mao"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "par_d6dfnvi4bpjoi7hj5mao",
+          "display_name": "Test Parent B",
+          "role": "owner",
+          "status": "active",
+          "created_at": "2026-12-10T08:00:00Z"
+        }
+      }
+    },
+    {
+      "label": "ninth child hits the limit",
+      "operationId": "createChild",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "display_name": "Test Child I",
+          "age_band": "16_17",
+          "time_zone": "Europe/Tallinn"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "limit_reached",
+            "message": "Family limit reached.",
+            "request_id": "req-example-19"
+          }
+        }
+      }
+    },
+    {
+      "label": "settings: propose_auto needs a cap",
+      "operationId": "putFamilySettings",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "earn_ratio": 1,
+          "usage_to_balance": "propose_auto",
+          "auto_approve_daily_cap_min": null
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "propose_auto needs a cap.",
+            "request_id": "req-example-20"
+          }
+        }
+      },
+      "negative_test": true
+    }
+  ]
+}

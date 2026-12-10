@@ -1,6 +1,6 @@
 {
   "name": "03-offline-replay",
-  "description": "The agent sends a batch, loses the response, retries the identical batch (replay with current config), then a changed body under the same key conflicts. After a 2xx the next batch uses a new batch_id and seq+1.",
+  "description": "The agent sends a batch, loses the response, retries the identical batch (replay with the CURRENT config), then a changed body under the same key conflicts. After a 2xx the next batch uses a new batch_id and seq+1. Missing and mismatched Idempotency-Key are 400s.",
   "synthetic": true,
   "steps": [
     {
@@ -9,10 +9,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+          "Idempotency-Key": "1299095a-4167-4d56-95c1-011c4ffe38bb"
         },
         "body": {
-          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "batch_id": "1299095a-4167-4d56-95c1-011c4ffe38bb",
           "seq": 300,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 12,
@@ -43,7 +43,7 @@
       "response": {
         "status": 200,
         "body": {
-          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "batch_id": "1299095a-4167-4d56-95c1-011c4ffe38bb",
           "accepted_days": [
             "2026-12-09"
           ],
@@ -69,10 +69,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+          "Idempotency-Key": "1299095a-4167-4d56-95c1-011c4ffe38bb"
         },
         "body": {
-          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "batch_id": "1299095a-4167-4d56-95c1-011c4ffe38bb",
           "seq": 300,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 12,
@@ -106,7 +106,7 @@
           "Idempotent-Replay": "true"
         },
         "body": {
-          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "batch_id": "1299095a-4167-4d56-95c1-011c4ffe38bb",
           "accepted_days": [
             "2026-12-09"
           ],
@@ -132,10 +132,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "5ca10638-34d2-4964-991a-be0901cd5242"
+          "Idempotency-Key": "1299095a-4167-4d56-95c1-011c4ffe38bb"
         },
         "body": {
-          "batch_id": "5ca10638-34d2-4964-991a-be0901cd5242",
+          "batch_id": "1299095a-4167-4d56-95c1-011c4ffe38bb",
           "seq": 300,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 12,
@@ -175,15 +175,130 @@
       }
     },
     {
+      "label": "key missing",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "batch_id": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3",
+          "seq": 301,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 13,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 50
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            },
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "idempotency_key_required",
+            "message": "Idempotency-Key header is required.",
+            "request_id": "req-example-5b"
+          }
+        }
+      },
+      "negative_test": true
+    },
+    {
+      "label": "key does not equal batch_id",
+      "operationId": "uploadUsageBatch",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "Idempotency-Key": "a03e9b4a-5151-42ce-8b5e-92dc1d9cd527"
+        },
+        "body": {
+          "batch_id": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3",
+          "seq": 301,
+          "sent_at": "2026-12-09T17:00:04Z",
+          "config_version": 13,
+          "usage_detail": "category",
+          "catalog_version": "2026-12-01",
+          "never_upload_version": "2026-12-01",
+          "agent": {
+            "version": "1.0.0",
+            "usage_permission": "granted"
+          },
+          "days": [
+            {
+              "day": "2026-12-09",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 50
+                },
+                {
+                  "key": "video",
+                  "minutes": 22
+                }
+              ]
+            },
+            {
+              "day": "2026-12-10",
+              "items": [
+                {
+                  "key": "games",
+                  "minutes": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "idempotency_key_mismatch",
+            "message": "Idempotency-Key must equal batch_id.",
+            "request_id": "req-example-5c"
+          }
+        }
+      },
+      "negative_test": true
+    },
+    {
       "label": "next batch, new id, seq+1, new config_version",
       "operationId": "uploadUsageBatch",
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0"
+          "Idempotency-Key": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3"
         },
         "body": {
-          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "batch_id": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3",
           "seq": 301,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 13,
@@ -223,7 +338,7 @@
       "response": {
         "status": 200,
         "body": {
-          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "batch_id": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3",
           "accepted_days": [
             "2026-12-09",
             "2026-12-10"
@@ -250,10 +365,10 @@
       "request": {
         "headers": {
           "Authorization": "Bearer dvt_EXAMPLE-FAKE-ONE-NOT-REAL-aaaaaaaaaaaaaaaaa",
-          "Idempotency-Key": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0"
+          "Idempotency-Key": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3"
         },
         "body": {
-          "batch_id": "6f597784-fb83-4fcd-807e-5f69ab9b8bd0",
+          "batch_id": "1d80e231-cdb3-41ca-b11b-d3f5c045fde3",
           "seq": 301,
           "sent_at": "2026-12-09T17:00:04Z",
           "config_version": 13,

@@ -1,6 +1,6 @@
 {
   "name": "05-token-rotation",
-  "description": "Device rotates its token. A retry with the old token returns the SAME new token. The first call with the new token invalidates the old one.",
+  "description": "Device rotates its token. A retry with the old token returns the SAME body. The first call with the new token invalidates the old one.",
   "synthetic": true,
   "steps": [
     {
@@ -14,7 +14,8 @@
       "response": {
         "status": 200,
         "body": {
-          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "rotated_at": "2026-12-09T09:05:00Z"
         }
       }
     },
@@ -29,7 +30,8 @@
       "response": {
         "status": 200,
         "body": {
-          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa"
+          "device_token": "dvt_EXAMPLE-FAKE-TWO-NOT-REAL-aaaaaaaaaaaaaaaaa",
+          "rotated_at": "2026-12-09T09:05:00Z"
         }
       }
     },

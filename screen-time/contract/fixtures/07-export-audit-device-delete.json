@@ -1,0 +1,274 @@
+{
+  "name": "07-export-audit-device-delete",
+  "description": "Owner exports a child (202, poll, 409 until ready, then JSON download); the audit log is paginated newest first; a device is revoked with delete_usage=true (204, no usage_deletion record); deleting usage over a range is 204.",
+  "synthetic": true,
+  "steps": [
+    {
+      "label": "start export",
+      "operationId": "createExport",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "export_id": "exp_pjfamlmedc6lgnvyupq4",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "label": "download too early",
+      "operationId": "downloadExport",
+      "request": {
+        "path_params": {
+          "id": "exp_pjfamlmedc6lgnvyupq4"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "export_not_ready",
+            "message": "Export is not ready.",
+            "request_id": "req-example-15"
+          }
+        }
+      }
+    },
+    {
+      "label": "poll",
+      "operationId": "getExport",
+      "request": {
+        "path_params": {
+          "id": "exp_pjfamlmedc6lgnvyupq4"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "export_id": "exp_pjfamlmedc6lgnvyupq4",
+          "status": "ready",
+          "created_at": "2026-12-10T08:00:00Z",
+          "expires_at": "2026-12-11T08:00:00Z"
+        }
+      }
+    },
+    {
+      "label": "download",
+      "operationId": "downloadExport",
+      "request": {
+        "path_params": {
+          "id": "exp_pjfamlmedc6lgnvyupq4"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "schema_version": 1,
+          "exported_at": "2026-12-10T08:01:00Z",
+          "child": {
+            "id": "chd_t66pj2tsgxik4dep5gvy",
+            "display_name": "Test Child A",
+            "avatar_emoji": null,
+            "age_band": "13_15",
+            "age_band_set_at": "2026-12-01T00:00:00Z",
+            "time_zone": "Europe/Tallinn",
+            "next_time_zone": null,
+            "next_time_zone_from": null,
+            "usage_detail": "category",
+            "config_version": 14,
+            "balance_min": 21,
+            "low_min": 30,
+            "high_min": 180,
+            "created_at": "2026-12-01T00:00:00Z"
+          },
+          "devices": [
+            {
+              "id": "dev_6ayyu3r2uzcwyomh6rwg",
+              "child_id": "chd_t66pj2tsgxik4dep5gvy",
+              "platform": "windows",
+              "label": "Test Family PC",
+              "os_account_hint": null,
+              "agent_version": "1.0.0",
+              "status": "active",
+              "paired_at": "2026-12-09T09:00:30Z",
+              "confirmed_at": "2026-12-09T09:02:00Z",
+              "last_upload_at": null,
+              "usage_permission": "unknown"
+            }
+          ],
+          "consents": [],
+          "usage": [
+            {
+              "device_id": "dev_6ayyu3r2uzcwyomh6rwg",
+              "day": "2026-12-09",
+              "kind": "category",
+              "key": "games",
+              "minutes": 47
+            }
+          ],
+          "app_labels": [],
+          "requests": [],
+          "adjustments": [],
+          "audit_events": []
+        }
+      }
+    },
+    {
+      "label": "audit page 1",
+      "operationId": "listAuditEvents",
+      "request": {
+        "query": {
+          "limit": 2,
+          "action": "usage.read"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "aud_l6ocxbgkiac32s5bjdhq",
+              "at": "2026-12-10T08:00:00Z",
+              "actor": {
+                "type": "parent",
+                "id": "par_qj4bz6325mlbij7rg7hu"
+              },
+              "action": "usage.read",
+              "target_ids": {
+                "child_id": "chd_t66pj2tsgxik4dep5gvy"
+              }
+            },
+            {
+              "id": "aud_xpxdwipu3poqkdtq22jq",
+              "at": "2026-12-10T08:00:00Z",
+              "actor": {
+                "type": "parent",
+                "id": "par_qj4bz6325mlbij7rg7hu"
+              },
+              "action": "usage.read",
+              "target_ids": {
+                "child_id": "chd_t66pj2tsgxik4dep5gvy"
+              }
+            }
+          ],
+          "next_cursor": "EXAMPLE-OPAQUE-CURSOR"
+        }
+      }
+    },
+    {
+      "label": "audit page 2",
+      "operationId": "listAuditEvents",
+      "request": {
+        "query": {
+          "limit": 2,
+          "cursor": "EXAMPLE-OPAQUE-CURSOR"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "aud_hvf3j4xvrlhk3vvv7vw4",
+              "at": "2026-12-10T08:00:00Z",
+              "actor": {
+                "type": "parent",
+                "id": "par_qj4bz6325mlbij7rg7hu"
+              },
+              "action": "export.create",
+              "target_ids": {
+                "child_id": "chd_t66pj2tsgxik4dep5gvy",
+                "export_id": "exp_pjfamlmedc6lgnvyupq4"
+              }
+            }
+          ],
+          "next_cursor": null
+        }
+      }
+    },
+    {
+      "label": "revoke device and delete its usage",
+      "operationId": "revokeDevice",
+      "request": {
+        "path_params": {
+          "id": "dev_6ayyu3r2uzcwyomh6rwg"
+        },
+        "query": {
+          "delete_usage": true
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "label": "delete usage in a range (recent sign-in)",
+      "operationId": "deleteChildUsage",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "query": {
+          "from": "2026-12-08",
+          "to": "2026-12-09"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "label": "export rate limit",
+      "operationId": "createExport",
+      "request": {
+        "path_params": {
+          "id": "chd_t66pj2tsgxik4dep5gvy"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Retry-After": "86400"
+        },
+        "body": {
+          "error": {
+            "code": "rate_limited",
+            "message": "Export limit reached.",
+            "request_id": "req-example-16"
+          }
+        }
+      }
+    }
+  ]
+}

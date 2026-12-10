@@ -52,6 +52,15 @@ function walkStrings(v, cb, p = '') {
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walkStrings(x, cb, `${p}.${k}`);
 }
 
+// Catalog placeholder files must match their schemas
+for (const [file, schema] of [['categories.json', 'CategoriesCatalog'], ['never-upload.json', 'NeverUploadCatalog']]) {
+  const v = ref(`/components/schemas/${schema}`);
+  const data = JSON.parse(readFileSync(join(here, file), 'utf8'));
+  if (!v(data)) fail(`${file}: ${ajv.errorsText(v.errors)}`); else console.log(`ok  ${file} matches ${schema}`);
+}
+const catEnum = doc.components.schemas.CategoryKey.enum;
+if (JSON.stringify(catEnum) !== JSON.stringify(JSON.parse(readFileSync(join(here, 'categories.json'), 'utf8')).categories)) fail('categories.json categories differ from CategoryKey enum');
+
 const fixDir = join(here, 'fixtures');
 const files = readdirSync(fixDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).sort();
 const metaValidate = ajv.compile(JSON.parse(readFileSync(join(fixDir, '_fixture.schema.json'), 'utf8')));
@@ -68,12 +77,13 @@ for (const f of files) {
     const where = `${f} step ${i + 1} (${st.label})`;
     const o = ops[st.operationId];
     if (!o) return fail(`${where}: unknown operationId ${st.operationId}`);
+    const neg = st.negative_test === true; // deliberately breaks request rules (e.g. missing Idempotency-Key)
     // required header parameters
     for (const prm of o.op.parameters || []) {
       const p = prm.$ref ? doc.components.parameters[prm.$ref.split('/').pop()] : prm;
       const bag = { header: st.request.headers, query: st.request.query, path: st.request.path_params }[p.in] || {};
       const lookup = p.in === 'header' ? Object.keys(bag || {}).find((k) => k.toLowerCase() === p.name.toLowerCase()) : p.name;
-      if (p.required && (!bag || bag[lookup] === undefined)) fail(`${where}: missing required ${p.in} param ${p.name}`);
+      if (!neg && p.required && (!bag || bag[lookup] === undefined)) fail(`${where}: missing required ${p.in} param ${p.name}`);
     }
     // security: declared scheme must be satisfiable by the Authorization header
     const sec = o.op.security ?? doc.security ?? [];
@@ -86,13 +96,13 @@ for (const f of files) {
     }
     // request body
     const rb = o.op.requestBody?.content?.['application/json']?.schema;
-    if (rb) {
+    if (rb && !neg) {
       const v = ref(`${o.base}/requestBody/content/application~1json/schema`);
       if (st.request.body === undefined) fail(`${where}: request body required`);
       else if (!v(st.request.body)) fail(`${where}: request body: ${ajv.errorsText(v.errors)}`);
-    } else if (st.request.body !== undefined) fail(`${where}: operation takes no body`);
+    } else if (!rb && st.request.body !== undefined) fail(`${where}: operation takes no body`);
     // idempotency: upload key must equal batch_id
-    if (st.operationId === 'uploadUsageBatch' && st.request.body && st.request.headers['Idempotency-Key'] !== st.request.body.batch_id)
+    if (!neg && st.operationId === 'uploadUsageBatch' && st.request.body && st.request.headers['Idempotency-Key'] !== st.request.body.batch_id)
       fail(`${where}: Idempotency-Key must equal batch_id`);
     // response
     const code = String(st.response.status);

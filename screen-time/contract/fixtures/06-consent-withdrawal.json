@@ -1,10 +1,10 @@
 {
   "name": "06-consent-withdrawal",
-  "description": "Parent withdraws per-app consent (child reverts to category detail), then the owner withdraws base consent: devices are revoked and creating a child is refused.",
+  "description": "Owner grants per-app consent (child_id required); a parent withdraws it (204; child reverts to category detail); base consent is withdrawn by the owner only; per-app ids are refused there. Devices then see device_revoked and child tokens session_ended.",
   "synthetic": true,
   "steps": [
     {
-      "label": "per-app consent granted",
+      "label": "owner grants per-app consent",
       "operationId": "grantConsent",
       "request": {
         "headers": {
@@ -12,31 +12,56 @@
         },
         "body": {
           "scope": "per_app_detail",
-          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "child_id": "chd_t66pj2tsgxik4dep5gvy",
           "method": "stub_dev",
-          "policy_version": "2026-12-draft"
+          "policy_version": "2026-12"
         }
       },
       "response": {
         "status": 201,
         "body": {
-          "id": "con_18bcb011-96b7-413f-ace2-8453e00f3f69",
-          "child_id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
+          "id": "con_ni54aeob6lsvrngm5sd3",
+          "child_id": "chd_t66pj2tsgxik4dep5gvy",
           "scope": "per_app_detail",
           "method": "stub_dev",
-          "policy_version": "2026-12-draft",
-          "parent_id": "par_b50f1a5f-87e4-4188-a285-971e0c744841",
+          "policy_version": "2026-12",
+          "parent_id": "par_qj4bz6325mlbij7rg7hu",
           "granted_at": "2026-12-09T10:00:00Z",
           "withdrawn_at": null
         }
       }
     },
     {
+      "label": "per-app consent without child_id",
+      "operationId": "grantConsent",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        },
+        "body": {
+          "scope": "per_app_detail",
+          "method": "stub_dev",
+          "policy_version": "2026-12"
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "child_id is required for per_app_detail.",
+            "request_id": "req-example-10b"
+          }
+        }
+      },
+      "negative_test": true
+    },
+    {
       "label": "turn on app detail without recent sign-in",
       "operationId": "patchChild",
       "request": {
         "path_params": {
-          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+          "id": "chd_t66pj2tsgxik4dep5gvy"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
@@ -61,29 +86,35 @@
       "operationId": "withdrawPerAppConsent",
       "request": {
         "path_params": {
-          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c"
+          "id": "chd_t66pj2tsgxik4dep5gvy"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
         }
       },
       "response": {
-        "status": 200,
+        "status": 204
+      }
+    },
+    {
+      "label": "withdraw base consent by a per-app id",
+      "operationId": "withdrawBaseConsent",
+      "request": {
+        "path_params": {
+          "id": "con_ni54aeob6lsvrngm5sd3"
+        },
+        "headers": {
+          "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
+        }
+      },
+      "response": {
+        "status": 400,
         "body": {
-          "id": "chd_85a047b7-3c53-4cbc-a86d-31524ed54b2c",
-          "display_name": "Test Child A",
-          "avatar_emoji": null,
-          "age_band": "13_15",
-          "age_band_set_at": "2026-12-01T00:00:00Z",
-          "time_zone": "Europe/Tallinn",
-          "next_time_zone": null,
-          "next_time_zone_from": null,
-          "usage_detail": "category",
-          "config_version": 14,
-          "balance_min": 21,
-          "low_min": 15,
-          "high_min": 120,
-          "created_at": "2026-12-01T00:00:00Z"
+          "error": {
+            "code": "bad_request",
+            "message": "Not a base consent id.",
+            "request_id": "req-example-11b"
+          }
         }
       }
     },
@@ -92,7 +123,7 @@
       "operationId": "withdrawBaseConsent",
       "request": {
         "path_params": {
-          "id": "con_cce56b2a-8058-4685-8ff2-f858ef7c287d"
+          "id": "con_mttagn5icvhv72qvj4m3"
         },
         "headers": {
           "Authorization": "Bearer EXAMPLE-PARENT-SESSION-NOT-REAL"
@@ -117,6 +148,25 @@
             "code": "device_revoked",
             "message": "This device was revoked.",
             "request_id": "req-example-12"
+          }
+        }
+      }
+    },
+    {
+      "label": "child token ended",
+      "operationId": "getMe",
+      "request": {
+        "headers": {
+          "Authorization": "Bearer cst_EXAMPLE-FAKE-CHILD-NOT-REAL-aaaaaaaaaaaaaaa"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "session_ended",
+            "message": "This session has ended.",
+            "request_id": "req-example-12b"
           }
         }
       }
@@ -155,7 +205,7 @@
         "body": {
           "scope": "base",
           "method": "stub_dev",
-          "policy_version": "2026-12-draft"
+          "policy_version": "2026-12"
         }
       },
       "response": {
