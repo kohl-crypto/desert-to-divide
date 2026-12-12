@@ -224,7 +224,7 @@ export function registerFamily(core, add) {
   });
   add('DELETE', '/families/me', 'deleteFamily', 'parent', { owner: true, ra: true }, async (ctx) => {
     const p = ctx.principal; const fid = p.family.id;
-    for (const c of T.children.find((x) => x.family_id === fid)) await core.store.lock(`child:${c.id}`, () => core.purgeChild(c.id));
+    for (const c of T.children.find((x) => x.family_id === fid)) await core.store.lock(`child:${c.id}`, () => core.purgeChild(c.id, { keepSessionStubs: false }));
     for (const k of T.consents.find((x) => x.family_id === fid && x.scope === 'base')) {
       T.consent_proofs.put({ id: newId('con').replace('con_', 'cpf_'), family_id_hash: hmacHex(core.secrets.hmac, fid), scope: 'base', method: k.method, policy_version: k.policy_version, granted_at: k.granted_at, withdrawn_at: k.withdrawn_at ?? iso(core.now()), at_ms: core.now() });
     }

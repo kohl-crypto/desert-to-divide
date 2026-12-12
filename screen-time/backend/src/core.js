@@ -134,8 +134,8 @@ export function createCore(opts) {
   };
 
   // ---- hard deletes (spec 3.5) ----
-  /** Removes a child and everything about them. With keepRevokedStubs the device and session rows stay as revoked stubs so tokens answer 401 device_revoked / session_ended. */
-  core.purgeChild = (childId, { keepRevokedStubs = false } = {}) => {
+  /** Removes a child and everything about them. Session rows stay as revoked stubs (ids and a hash) so a child token answers 401 session_ended; with keepRevokedStubs devices do too (401 device_revoked, else unauthorized). */
+  core.purgeChild = (childId, { keepRevokedStubs = false, keepSessionStubs = true } = {}) => {
     const c = T.children.get(childId);
     if (!c) return;
     const now = iso(core.now());
@@ -149,12 +149,12 @@ export function createCore(opts) {
     T.audit.delWhere((a) => a.target_ids.child_id === childId);
     T.upload_batches.delWhere((b) => b.child_id === childId);
     for (const d of T.devices.find((x) => x.child_id === childId)) {
-      if (keepRevokedStubs) T.devices.put({ ...d, status: 'revoked', pending_token_hash: null, pending_token_enc: null, label: '', os_account_hint: null, revoked_at: now });
+      if (keepRevokedStubs) T.devices.put({ ...d, status: 'revoked', pending_token_enc: null, label: '', os_account_hint: null, revoked_at: now });
       else T.devices.del(d.id);
       core.tombstone('device', d.id);
     }
     for (const s of T.child_sessions.find((x) => x.child_id === childId)) {
-      if (keepRevokedStubs) T.child_sessions.put({ ...s, revoked_at: s.revoked_at ?? now });
+      if (keepSessionStubs) T.child_sessions.put({ ...s, revoked_at: s.revoked_at ?? now }); // ids and a hash only: the child app is told session_ended
       else T.child_sessions.del(s.id);
     }
     T.children.del(childId);
@@ -207,6 +207,9 @@ export function createCore(opts) {
     return { items: items.map(map), next_cursor: next };
   };
 
+  core.requireBaseConsent = (familyId) => {
+    if (!T.consents.count((k) => k.family_id === familyId && k.scope === 'base' && !k.withdrawn_at)) throw err(403, 'consent_required', 'Base consent is required.');
+  };
   core.requireChild = (principal, id) => {
     const c = core.loadChild(id);
     if (!c || c.family_id !== principal.family.id) throw notFound();

@@ -178,8 +178,20 @@ export function createApp(opts = {}) {
     } catch (e) { return fail(e); }
   }
 
+  /** Catalog update (spec 1: the server also drops any key on the never-upload list): purge matching stored rows, recompute. */
+  async function reloadCatalogs(next) {
+    core.catalogs = next;
+    const hit = core.T.usage.find((u) => next.isNeverUpload(u.platform, u.key));
+    const byChild = new Map();
+    for (const u of hit) { core.T.usage.del(u.id); (byChild.get(u.child_id) ?? byChild.set(u.child_id, new Set()).get(u.child_id)).add(u.day); }
+    for (const l of core.T.app_labels.find((x) => next.isNeverUpload(x.platform, x.app_key))) core.T.app_labels.del(l.id);
+    for (const [childId, days] of byChild) await core.store.lock(`child:${childId}`, () => core.recompute(childId, days));
+    return hit.length;
+  }
+
   const jobs = makeJobs(core);
-  return { env, core, handle, idp, store: core.store, catalogs, jobs, runJobs: jobs.runAll };
+  const operations = routes.map((r) => ({ operationId: r.op, method: r.method, path: `/${r.segs.join('/')}` }));
+  return { env, core, handle, idp, store: core.store, jobs, runJobs: jobs.runAll, reloadCatalogs, operations };
 }
 
 export { safeEqualHex };
