@@ -1,0 +1,12 @@
+{
+  "name": "screen-time-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Screen Time usage-reporting backend (zero runtime dependencies). Dev/test only: see README.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "start": "ENV=dev node bin/serve.js"
+  }
+}
